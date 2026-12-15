@@ -151,6 +151,8 @@ interface SaveState {
   transfersIn: Player[];
   /** 其他俱乐部收到的球员（用户卖出或 AI 交易） */
   worldAdditions: Record<string, Player[]>;
+  /** 其他俱乐部被拿走的球员 id（AI 交易） */
+  worldRemovals: Record<string, string[]>;
   /** 转会记录：和哪家俱乐部做的交易 */
   transferLog: { season: number; round: number; incoming: boolean; player: string; club: string; fee: number }[];
   /** 提前派出的分析师任务 */
@@ -232,11 +234,14 @@ function rebuildWorld(): void {
   playerById = new Map();
 
   for (const entry of base) {
-    let players = entry.players.filter((player) => !out.has(player.id)).map(applyEdits);
+    const removed = new Set(state?.worldRemovals[entry.team.id] ?? []);
+    let players = entry.players
+      .filter((player) => !out.has(player.id) && !removed.has(player.id))
+      .map(applyEdits);
     // 卖方收到的球员直接加入，不再被 out 过滤（out 只表示“离开原俱乐部”）
-    const received = (state?.worldAdditions[entry.team.id] ?? []).map((player) =>
-      applyEdits({ ...player, teamId: entry.team.id }),
-    );
+    const received = (state?.worldAdditions[entry.team.id] ?? [])
+      .filter((player) => !removed.has(player.id))
+      .map((player) => applyEdits({ ...player, teamId: entry.team.id }));
     players = [...players, ...received];
     if (state && entry.team.id === state.teamId) {
       const extras = state.transfersIn.map((player) => applyEdits({ ...player, teamId: entry.team.id }));
@@ -472,7 +477,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 19) return null;
+    if (parsed.version < 1 || parsed.version > 20) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -498,6 +503,7 @@ function loadSave(): SaveState | null {
     if (!parsed.transfersOut) parsed.transfersOut = [];
     if (!parsed.transfersIn) parsed.transfersIn = [];
     if (!parsed.worldAdditions) parsed.worldAdditions = {};
+    if (!parsed.worldRemovals) parsed.worldRemovals = {};
     if (!parsed.transferLog) parsed.transferLog = [];
     if (!parsed.scoutMissions) parsed.scoutMissions = [];
     if (!parsed.analysts) parsed.analysts = ['analyst-1'];
@@ -522,7 +528,7 @@ function loadSave(): SaveState | null {
     }
     if (parsed.pendingCup === undefined) parsed.pendingCup = false;
 
-    parsed.version = 19;
+    parsed.version = 20;
     return parsed;
   } catch {
     return null;
@@ -773,6 +779,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     transfersOut: [],
     transfersIn: [],
     worldAdditions: {},
+    worldRemovals: {},
     transferLog: [],
     scoutMissions: [],
     analysts: ['analyst-1'],
@@ -2138,6 +2145,39 @@ function askingFor(player: Player): { price: number; blocked: boolean } {
     return { price: Math.round(base * 1.4 * 10) / 10, blocked: false };
   }
   return { price: base, blocked: false };
+}
+
+/** AI 之间的转会：每个轮次有小概率发生一笔，双方阵容都会变 */
+function runAiTransfers(): void {
+  if (!state) return;
+  const rand = seededRandom(`ai-transfers:${state.seed}:${state.season}:${state.round}`);
+  if (rand() > 0.45) return;
+
+  const leagueTeams = (TEAMS_BY_LEAGUE[state.leagueId] ?? []).filter(
+    (team) => team.id !== state!.teamId,
+  );
+  if (leagueTeams.length < 2) return;
+
+  const seller = leagueTeams[Math.floor(rand() * leagueTeams.length)];
+  const buyerCandidates = leagueTeams.filter((team) => team.id !== seller.id);
+  const buyer = buyerCandidates[Math.floor(rand() * buyerCandidates.length)];
+
+  const sellerSquad = squadById.get(seller.id) ?? [];
+  const buyerSquad = squadById.get(buyer.id) ?? [];
+  if (sellerSquad.length <= 16 || buyerSquad.length >= 26) return;
+
+  const candidates = sellerSquad.filter((player) => player.overall < 85);
+  if (candidates.length === 0) return;
+  const player = candidates[Math.floor(rand() * candidates.length)];
+
+  const additions = state.worldAdditions[seller.id];
+  if (additions?.some((item) => item.id === player.id)) {
+    state.worldAdditions[seller.id] = additions.filter((item) => item.id !== player.id);
+  } else {
+    (state.worldRemovals[seller.id] ??= []).push(player.id);
+  }
+  (state.worldAdditions[buyer.id] ??= []).push({ ...player, teamId: buyer.id });
+  rebuildWorld();
 }
 
 function completeSign(player: Player, fee: number, wage: number): void {
@@ -4193,6 +4233,7 @@ function commitRound(detail: DetailedMatch): void {
   if (state.round === 3 || state.round === 18) state.negotiations = {};
   maybeTriggerEvent();
   advanceCup(false);
+  runAiTransfers();
   rebuildWorld();
   persist();
   renderHub('table');
@@ -4416,6 +4457,7 @@ function fastForward(rounds: number): void {
     applyWeeklyCycle(userStarters);
     state.round += 1;
     rebuildWorld();
+    runAiTransfers();
   }
   advanceCup(true);
   persist();
@@ -4662,6 +4704,15 @@ if (scenarioParam) {
     const squad = [...mySquad()].sort((a, b) => playerValue(a) - playerValue(b));
     if (squad.length > 16) sellPlayer(squad[0]);
   }
+  const roundsParam = params.get('rounds');
+  if (roundsParam) {
+    fastForward(Number(roundsParam));
+    if (params.get('cupdebug') === '1' && state?.cup) {
+      state.round = CUP_CHECKPOINTS[state.cup.stage];
+      advanceCup(false);
+    }
+  }
+
   if (params.get('dump') === '1' && state) {
     const additions = Object.fromEntries(
       Object.entries(state.worldAdditions)
@@ -4685,6 +4736,11 @@ if (scenarioParam) {
             squadSize: mySquad().length,
             transfersIn: state.transfersIn.map((player) => player.name),
             worldAdditions: additions,
+            aiTransfers: Object.fromEntries(
+              Object.entries(state.worldRemovals)
+                .filter(([, ids]) => ids.length > 0)
+                .map(([id, ids]) => [teamById.get(id)?.short ?? id, ids.length]),
+            ),
             leagueSizes: Object.fromEntries(
               (TEAMS_BY_LEAGUE[state.leagueId] ?? []).map((team) => [team.short, squadById.get(team.id)?.length ?? 0]),
             ),
@@ -4694,12 +4750,7 @@ if (scenarioParam) {
         ),
       }),
     );
-  } else if (params.get('rounds')) {
-    fastForward(Number(params.get('rounds')));
-    if (params.get('cupdebug') === '1' && state?.cup) {
-      state.round = CUP_CHECKPOINTS[state.cup.stage];
-      advanceCup(false);
-    }
+  } else if (roundsParam) {
     if (params.get('playcup') === '1' && state?.pendingCup) {
       playCupMatch();
     } else {
