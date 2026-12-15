@@ -3815,7 +3815,8 @@ function startMatch(homeId: string, awayId: string): void {
     state.teamId,
     params.get('forcecmd') === '1' ? 1 : 0.35,
   );
-  playMinutes(engine, 45);
+  // 先模拟开场 10 分钟，之后按 5 分钟一段推进，方便比赛中调整
+  playMinutes(engine, Math.min(10, engine.lastMinute));
 
   renderMatch(engine, homeTeam, awayTeam);
 }
@@ -3852,6 +3853,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
 
   const status = h('span', { class: 'muted small', text: '上半场进行中' });
   const pauseBtn = h('button', { class: 'btn btn-sm', text: '暂停' });
+  const adjustBtn = h('button', { class: 'btn btn-sm', text: '调整' });
   const skipBtn = h('button', { class: 'btn btn-sm', text: '跳过全场' });
   const speeds = [1, 2, 4, 8];
   const speedBtns: HTMLElement[] = [];
@@ -3867,7 +3869,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
   }
 
   const pointsEl = h('span', { class: 'muted small', text: `指挥点 ${engine.decisionsLeft}` });
-  app.append(h('div', { class: 'controls' }, [status, pauseBtn, skipBtn, pointsEl, speedGroup]));
+  app.append(h('div', { class: 'controls' }, [status, pauseBtn, adjustBtn, skipBtn, pointsEl, speedGroup]));
 
   // 播放状态
   let phase: 'first' | 'second' = 'first';
@@ -3951,6 +3953,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
   function renderResult(detail: DetailedMatch): void {
     status.textContent = '比赛结束';
     pauseBtn.classList.add('hidden');
+    adjustBtn.classList.add('hidden');
     skipBtn.classList.add('hidden');
 
     const s = detail.stats;
@@ -4000,6 +4003,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
   function showHalftime(): void {
     playing = false;
     pauseBtn.classList.add('hidden');
+    adjustBtn.classList.add('hidden');
     status.textContent = '中场休息';
 
     const panel = h('div', { class: 'card', style: { marginTop: '14px' } });
@@ -4095,6 +4099,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
                 phase = 'second';
                 playing = true;
                 pauseBtn.classList.remove('hidden');
+                adjustBtn.classList.remove('hidden');
                 status.textContent = '下半场进行中';
                 step();
               },
@@ -4116,6 +4121,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
     playing = false;
     stopTimer();
     pauseBtn.classList.add('hidden');
+    adjustBtn.classList.add('hidden');
     status.textContent = `第 ${pending.minute} 分钟 · 临场指挥`;
     minuteEl.textContent = `${pending.minute}'`;
     pointsEl.textContent = `指挥点 ${engine.decisionsLeft}`;
@@ -4142,6 +4148,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
             click: () => {
               panel.remove();
               pauseBtn.classList.remove('hidden');
+              adjustBtn.classList.remove('hidden');
               resolvePending(engine, option.id);
               pointsEl.textContent = `指挥点 ${engine.decisionsLeft}`;
               playing = true;
@@ -4165,6 +4172,107 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
     }
   }
 
+  function openMatchAdjust(force = false): void {
+    if (finished || halftimePanel || (!force && engine.pending)) return;
+    playing = false;
+    stopTimer();
+    status.textContent = '比赛暂停 · 调整';
+    adjustBtn.classList.add('hidden');
+
+    const myIndex = engine.sides.findIndex((side) => side.team.teamId === state?.teamId);
+    if (myIndex < 0) return;
+    const side = engine.sides[myIndex];
+    const panel = h('div', { class: 'card decision-card', style: { marginTop: '14px' } });
+
+    const presets = [
+      { name: '高位逼抢', values: { pressing: 80, lineHeight: 75, tempo: 72, width: 55, passing: 'mixed' as const } },
+      { name: '稳守反击', values: { pressing: 35, lineHeight: 30, tempo: 45, width: 45, passing: 'long' as const } },
+      { name: '控球渗透', values: { pressing: 60, lineHeight: 55, tempo: 45, width: 60, passing: 'short' as const } },
+      { name: '两翼齐飞', values: { pressing: 55, lineHeight: 55, tempo: 65, width: 85, passing: 'mixed' as const } },
+    ];
+
+    const render = (): void => {
+      panel.replaceChildren();
+      panel.append(h('div', { class: 'card-title', text: `比赛调整 · 第 ${engine.minute} 分钟` }));
+
+      panel.append(h('div', { class: 'muted small', text: '战术风格' }));
+      const presetRow = h('div', { class: 'segmented' });
+      for (const preset of presets) {
+        presetRow.append(
+          h('button', {
+            class: 'seg-btn',
+            text: preset.name,
+            on: {
+              click: () => {
+                if (!state) return;
+                Object.assign(state.tactics, preset.values);
+                applyTactics(engine, state.teamId, state.tactics);
+                persist();
+                toast(`${preset.name} 已生效`);
+                render();
+              },
+            },
+          }),
+        );
+      }
+      panel.append(presetRow);
+
+      panel.append(h('div', { class: 'card-title', text: `换人（已用 ${side.subsUsed} / 5）` }));
+      const squad = squadById.get(state?.teamId ?? '') ?? [];
+      const bench = squad.filter(
+        (player) => !side.xi.some((starter) => starter.id === player.id) && !side.subbedOff.includes(player.id),
+      );
+
+      for (const starter of side.xi) {
+        const select = h('select', { class: 'sub-select' }) as HTMLSelectElement;
+        const none = h('option', { text: `不换 · ${starter.name}` }) as HTMLOptionElement;
+        none.value = '';
+        select.append(none);
+        for (const candidate of bench) {
+          const option = h('option', {
+            text: `换下 → ${candidate.name}（${candidate.position} ${Math.round(candidate.overall)}）`,
+          }) as HTMLOptionElement;
+          option.value = candidate.id;
+          select.append(option);
+        }
+        select.disabled = side.subsUsed >= 5;
+        select.addEventListener('change', () => {
+          if (!select.value || side.subsUsed >= 5) return;
+          if (applySubstitution(engine, side.team.teamId, [starter.id], [select.value])) {
+            render();
+          }
+        });
+        panel.append(
+          h('div', { class: 'sub-row' }, [
+            h('div', { class: 'sub-name', text: `${starter.position} ${starter.name}` }),
+            select,
+          ]),
+        );
+      }
+
+      panel.append(
+        h('div', { class: 'controls' }, [
+          h('button', {
+            class: 'btn btn-primary',
+            text: '继续比赛',
+            on: {
+              click: () => {
+                panel.remove();
+                adjustBtn.classList.remove('hidden');
+                playing = true;
+                status.textContent = phase === 'first' ? '上半场进行中' : '下半场进行中';
+                step();
+              },
+            },
+          }),
+        ]),
+      );
+    };
+
+    render();
+    app.append(panel);
+  }
+
   function step(): void {
     if (!playing) return;
     if (index >= engine.events.length) {
@@ -4172,23 +4280,26 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
         showDecision();
         return;
       }
-      const target = phase === 'first' ? 45 : engine.lastMinute;
-      if (engine.minute < target) {
-        playMinutes(engine, target);
-        if (engine.pending) {
-          showDecision();
-          return;
+      const halfEnd = phase === 'first' ? 45 : engine.lastMinute;
+      if (engine.minute >= halfEnd) {
+        if (phase === 'first') {
+          showHalftime();
+        } else {
+          finish();
         }
-        if (index < engine.events.length) {
-          step();
-          return;
-        }
-      }
-      if (phase === 'first') {
-        showHalftime();
         return;
       }
-      finish();
+      // 每次只推进 5 分钟，留出比赛中调整的窗口
+      playMinutes(engine, Math.min(halfEnd, engine.minute + 5));
+      if (engine.pending) {
+        showDecision();
+        return;
+      }
+      if (index < engine.events.length) {
+        step();
+        return;
+      }
+      if (playing) timer = window.setTimeout(step, 80);
       return;
     }
 
@@ -4220,6 +4331,8 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
       stopTimer();
     }
   });
+
+  adjustBtn.addEventListener('click', () => openMatchAdjust());
 
   skipBtn.addEventListener('click', () => {
     playing = false;
@@ -4263,6 +4376,10 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
     updateScore();
     showHalftime();
     return;
+  }
+
+  if (params.get('adjust') === '1') {
+    openMatchAdjust(true);
   }
 
   step();
