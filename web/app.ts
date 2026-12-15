@@ -163,6 +163,10 @@ interface SaveState {
   planHistory: { round: number; picks: string[] }[];
   /** 分析师战绩 */
   analystRep: Record<string, { correct: number; wrong: number; streak: number }>;
+  /** 球员合同到期赛季 */
+  contracts: Record<string, number>;
+  /** 自由球员 */
+  freeAgents: Player[];
   /** 伤病剩余周数 */
   injuries: Record<string, number>;
   /** 伤病类型 */
@@ -227,6 +231,17 @@ function applyEdits(player: Player): Player {
   return { ...player, attributes, overall: Math.round(weightedOverall(player.position, attributes)) };
 }
 
+/** 合同到期赛季：新球员按 id 确定性分配 1–4 年 */
+function contractEnd(player: Player): number {
+  if (!state) return 1;
+  const existing = state.contracts[player.id];
+  if (existing !== undefined) return existing;
+  const hash = [...player.id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % 997, 7);
+  const end = state.season + 1 + (hash % 4);
+  state.contracts[player.id] = end;
+  return end;
+}
+
 function rebuildWorld(): void {
   const base = buildWorld();
   const out = new Set(state?.transfersOut ?? []);
@@ -248,7 +263,10 @@ function rebuildWorld(): void {
       players = [...players, ...extras];
     }
     squadById.set(entry.team.id, players);
-    for (const player of players) playerById.set(player.id, player);
+    for (const player of players) {
+      playerById.set(player.id, player);
+      contractEnd(player);
+    }
   }
 }
 
@@ -477,7 +495,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 20) return null;
+    if (parsed.version < 1 || parsed.version > 21) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -509,6 +527,8 @@ function loadSave(): SaveState | null {
     if (!parsed.analysts) parsed.analysts = ['analyst-1'];
     if (!parsed.planHistory) parsed.planHistory = [];
     if (!parsed.analystRep) parsed.analystRep = {};
+    if (!parsed.contracts) parsed.contracts = {};
+    if (!parsed.freeAgents) parsed.freeAgents = [];
     if (!parsed.injuries) parsed.injuries = {};
     if (!parsed.injuryTypes) parsed.injuryTypes = {};
     if (!parsed.matchLoad) parsed.matchLoad = {};
@@ -528,7 +548,7 @@ function loadSave(): SaveState | null {
     }
     if (parsed.pendingCup === undefined) parsed.pendingCup = false;
 
-    parsed.version = 20;
+    parsed.version = 21;
     return parsed;
   } catch {
     return null;
@@ -785,6 +805,8 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     analysts: ['analyst-1'],
     planHistory: [],
     analystRep: {},
+    contracts: {},
+    freeAgents: [],
     injuries: {},
     injuryTypes: {},
     matchLoad: {},
@@ -1939,6 +1961,11 @@ function renderSquadTab(panel: HTMLElement, team: Team): void {
     if (load >= 3 && injury === 0) {
       tags.push(h('span', { class: 'status-tag load', text: `连续 ${load} 场` }));
     }
+    const contractYear = contractEnd(player);
+    if (contractYear <= (state?.season ?? 1) + 1) {
+      const left = Math.max(0, contractYear - (state?.season ?? 1));
+      tags.push(h('span', { class: 'status-tag contract', text: left === 0 ? '合同本赛季到期' : `合同剩 ${left} 年` }));
+    }
 
     const third =
       squadSort === 'condition'
@@ -2524,6 +2551,62 @@ function openNegotiation(player: Player): void {
   window.setTimeout(() => input.focus(), 30);
 }
 
+/** 签下自由球员：只付工资，没有转会费 */
+function signFreeAgent(player: Player): void {
+  if (!state) return;
+  if (mySquad().length >= 26) {
+    toast('阵容已满（26 人）');
+    return;
+  }
+  const wage = playerWage(player);
+  if (wageBill() + wage > wageBudget()) {
+    toast('工资空间不足');
+    return;
+  }
+  const index = state.freeAgents.findIndex((item) => item.id === player.id);
+  if (index < 0) return;
+  state.freeAgents.splice(index, 1);
+  state.transfersIn.push({ ...player, teamId: state.teamId });
+  state.contracts[player.id] = state.season + 3;
+  state.transferLog.unshift({
+    season: state.season,
+    round: state.round,
+    incoming: true,
+    player: player.name,
+    club: '自由身',
+    fee: 0,
+  });
+  rebuildWorld();
+  persist();
+  toast(`签下自由球员 ${player.name}，年薪 ${formatMoney(wage)}`);
+  renderHub('transfers');
+}
+
+/** 续约：付一笔签字费，合同延长 3 年 */
+function renewContract(player: Player): void {
+  if (!state) return;
+  const fee = Math.round(playerValue(player) * 0.15 * 10) / 10;
+  if (state.budget < fee) {
+    toast(`预算不足，签字费需要 ${formatMoney(fee)}`);
+    return;
+  }
+  const team = teamById.get(state.teamId);
+  const rand = seededRandom(`renew:${player.id}:${state.season}`);
+  const chance = Math.max(
+    0.25,
+    Math.min(0.95, 0.45 + ((team?.strength ?? 70) - player.overall) * 0.04 + state.morale / 300),
+  );
+  if (rand() > chance) {
+    toast(`${player.name} 拒绝了续约`);
+    return;
+  }
+  state.budget = Math.round((state.budget - fee) * 10) / 10;
+  state.contracts[player.id] = state.season + 3;
+  persist();
+  toast(`${player.name} 续约 3 年，签字费 ${formatMoney(fee)}`);
+  renderHub('squad');
+}
+
 function renderTransfersTab(panel: HTMLElement): void {
   if (!state) return;
   const open = transferWindowOpen();
@@ -2560,6 +2643,59 @@ function renderTransfersTab(panel: HTMLElement): void {
       );
     }
     panel.append(log);
+  }
+
+  // 合同到期：续约
+  const expiring = mySquad()
+    .filter((player) => contractEnd(player) <= (state?.season ?? 1) + 1)
+    .sort((a, b) => b.overall - a.overall);
+  if (expiring.length > 0) {
+    const box = h('div', { class: 'contract-box' }, [
+      h('div', { class: 'card-title', text: '合同即将到期' }),
+      h('div', { class: 'muted small', text: '到期前不续约，赛季结束后会自由离队。' }),
+    ]);
+    for (const player of expiring) {
+      const end = contractEnd(player);
+      const fee = Math.round(playerValue(player) * 0.15 * 10) / 10;
+      box.append(
+        h('div', { class: 'contract-row' }, [
+          h('span', { class: 'contract-name', text: player.name }),
+          h('span', { class: 'muted small', text: `${player.position} ${Math.round(player.overall)} · ${end - (state?.season ?? 1)} 年后到期` }),
+          h('span', { class: 'contract-fee', text: `签字费 ${formatMoney(fee)}` }),
+          h('button', {
+            class: 'btn btn-sm',
+            text: '续约 3 年',
+            on: { click: () => renewContract(player) },
+          }),
+        ]),
+      );
+    }
+    panel.append(box);
+  }
+
+  // 自由球员市场
+  if (state.freeAgents.length > 0) {
+    const box = h('div', { class: 'contract-box' }, [
+      h('div', { class: 'card-title', text: '自由球员' }),
+      h('div', { class: 'muted small', text: '免转会费，只占工资空间。' }),
+    ]);
+    for (const player of [...state.freeAgents]
+      .sort((a, b) => b.overall - a.overall)
+      .slice(0, 8)) {
+      box.append(
+        h('div', { class: 'contract-row' }, [
+          h('span', { class: 'contract-name', text: player.name }),
+          h('span', { class: 'muted small', text: `${player.position} ${Math.round(player.overall)} · ${player.age} 岁` }),
+          h('span', { class: 'contract-fee', text: `年薪 ${formatMoney(playerWage(player))}` }),
+          h('button', {
+            class: 'btn btn-sm',
+            text: '签下',
+            on: { click: () => signFreeAgent(player) },
+          }),
+        ]),
+      );
+    }
+    panel.append(box);
   }
 
   if (!open) {
@@ -4417,6 +4553,22 @@ function applyTacticsParams(): void {
     state.analystRep['analyst-1'] = { correct: 3, wrong: 2, streak: 1 };
   }
 
+  const faParam = params.get('fa');
+  if (faParam === '1' && state) {
+    const others = (TEAMS_BY_LEAGUE[state.leagueId] ?? []).filter(
+      (team) => team.id !== state!.teamId,
+    );
+    for (let i = 0; i < 4 && i < others.length; i++) {
+      const club = others[i * 3 % others.length];
+      const squad = squadById.get(club.id) ?? [];
+      const player = squad[0];
+      if (!player) continue;
+      (state.worldRemovals[club.id] ??= []).push(player.id);
+      state.freeAgents.push({ ...player, teamId: 'free-agent' });
+    }
+    rebuildWorld();
+  }
+
   const seedParam = params.get('seed');
   if (seedParam && state) {
     const value = Number(seedParam);
@@ -4592,6 +4744,36 @@ function renderSeasonEnd(table: TableRow[]): void {
         on: {
           click: () => {
             if (!state) return;
+
+            // 合同到期：自家球员离队进入自由市场
+            const expiring = mySquad().filter((player) => contractEnd(player) <= state!.season);
+            for (const player of expiring) {
+              const index = state.transfersIn.findIndex((item) => item.id === player.id);
+              if (index >= 0) state.transfersIn.splice(index, 1);
+              else state.transfersOut.push(player.id);
+              state.freeAgents.push({ ...player, teamId: 'free-agent' });
+              delete state.contracts[player.id];
+            }
+            if (expiring.length > 0) toast(`${expiring.length} 名球员合同到期离队`);
+            if (state.lineup) state.lineup = null;
+
+            // AI 俱乐部释放部分球员进自由市场
+            const aiClubs = (TEAMS_BY_LEAGUE[state.leagueId] ?? []).filter(
+              (item) => item.id !== state!.teamId,
+            );
+            for (let i = 0; i < 6; i++) {
+              const club = aiClubs[Math.floor(Math.random() * aiClubs.length)];
+              if (!club) continue;
+              const squad = squadById.get(club.id) ?? [];
+              if (squad.length <= 18) continue;
+              const candidates = squad.filter((player) => player.overall < 82);
+              if (candidates.length === 0) continue;
+              const player = candidates[Math.floor(Math.random() * candidates.length)];
+              (state.worldRemovals[club.id] ??= []).push(player.id);
+              state.freeAgents.push({ ...player, teamId: 'free-agent' });
+            }
+            state.freeAgents = state.freeAgents.slice(-40);
+
             state.season += 1;
             state.round = 0;
             state.seed = Math.floor(Math.random() * 1_000_000_000);
