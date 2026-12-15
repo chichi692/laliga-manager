@@ -446,6 +446,7 @@ web/
   model.ts           存档结构与分析师常量
   rogue.ts           Roguelike 模式（独立存档）
   scenarios.ts       情景挑战模式
+  contracts.ts       合同续约与自由球员
   pitch.ts           Canvas 战术板
   style.css          样式
   scene.html         战术板单独调试页

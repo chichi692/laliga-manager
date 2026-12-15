@@ -69,6 +69,7 @@ import {
 import type { CupMatch, CupState } from '../src/domain/cup.ts';
 import { configureRogue, playRogueMatch, renderRogueSetup, startRogue } from './rogue.ts';
 import { configureScenarios, playScenario, renderScenarioList } from './scenarios.ts';
+import { configureContracts, renderContractSections } from './contracts.ts';
 import { badge, h, toast } from './dom.ts';
 import { ANALYSTS } from './model.ts';
 import type { MatchPlan, SaveState, ScoutMission } from './model.ts';
@@ -135,6 +136,18 @@ configureScenarios({
     if (squadById.size === 0) rebuildWorld();
   },
   renderSetup: () => renderSetup(),
+});
+
+configureContracts({
+  getState: () => state,
+  teamById,
+  mySquad: () => mySquad(),
+  wageBill: () => wageBill(),
+  wageBudget: () => wageBudget(),
+  contractEnd: (player) => contractEnd(player),
+  persist: () => persist(),
+  rebuildWorld: () => rebuildWorld(),
+  renderHub: (tab) => renderHub(tab),
 });
 
 let state: SaveState | null = null;
@@ -1948,62 +1961,6 @@ function openNegotiation(player: Player): void {
   window.setTimeout(() => input.focus(), 30);
 }
 
-/** 签下自由球员：只付工资，没有转会费 */
-function signFreeAgent(player: Player): void {
-  if (!state) return;
-  if (mySquad().length >= 26) {
-    toast('阵容已满（26 人）');
-    return;
-  }
-  const wage = playerWage(player);
-  if (wageBill() + wage > wageBudget()) {
-    toast('工资空间不足');
-    return;
-  }
-  const index = state.freeAgents.findIndex((item) => item.id === player.id);
-  if (index < 0) return;
-  state.freeAgents.splice(index, 1);
-  state.transfersIn.push({ ...player, teamId: state.teamId });
-  state.contracts[player.id] = state.season + 3;
-  state.transferLog.unshift({
-    season: state.season,
-    round: state.round,
-    incoming: true,
-    player: player.name,
-    club: '自由身',
-    fee: 0,
-  });
-  rebuildWorld();
-  persist();
-  toast(`签下自由球员 ${player.name}，年薪 ${formatMoney(wage)}`);
-  renderHub('transfers');
-}
-
-/** 续约：付一笔签字费，合同延长 3 年 */
-function renewContract(player: Player): void {
-  if (!state) return;
-  const fee = Math.round(playerValue(player) * 0.15 * 10) / 10;
-  if (state.budget < fee) {
-    toast(`预算不足，签字费需要 ${formatMoney(fee)}`);
-    return;
-  }
-  const team = teamById.get(state.teamId);
-  const rand = seededRandom(`renew:${player.id}:${state.season}`);
-  const chance = Math.max(
-    0.25,
-    Math.min(0.95, 0.45 + ((team?.strength ?? 70) - player.overall) * 0.04 + state.morale / 300),
-  );
-  if (rand() > chance) {
-    toast(`${player.name} 拒绝了续约`);
-    return;
-  }
-  state.budget = Math.round((state.budget - fee) * 10) / 10;
-  state.contracts[player.id] = state.season + 3;
-  persist();
-  toast(`${player.name} 续约 3 年，签字费 ${formatMoney(fee)}`);
-  renderHub('squad');
-}
-
 function renderTransfersTab(panel: HTMLElement): void {
   if (!state) return;
   const open = transferWindowOpen();
@@ -2042,58 +1999,7 @@ function renderTransfersTab(panel: HTMLElement): void {
     panel.append(log);
   }
 
-  // 合同到期：续约
-  const expiring = mySquad()
-    .filter((player) => contractEnd(player) <= (state?.season ?? 1) + 1)
-    .sort((a, b) => b.overall - a.overall);
-  if (expiring.length > 0) {
-    const box = h('div', { class: 'contract-box' }, [
-      h('div', { class: 'card-title', text: '合同即将到期' }),
-      h('div', { class: 'muted small', text: '到期前不续约，赛季结束后会自由离队。' }),
-    ]);
-    for (const player of expiring) {
-      const end = contractEnd(player);
-      const fee = Math.round(playerValue(player) * 0.15 * 10) / 10;
-      box.append(
-        h('div', { class: 'contract-row' }, [
-          h('span', { class: 'contract-name', text: player.name }),
-          h('span', { class: 'muted small', text: `${player.position} ${Math.round(player.overall)} · ${end - (state?.season ?? 1)} 年后到期` }),
-          h('span', { class: 'contract-fee', text: `签字费 ${formatMoney(fee)}` }),
-          h('button', {
-            class: 'btn btn-sm',
-            text: '续约 3 年',
-            on: { click: () => renewContract(player) },
-          }),
-        ]),
-      );
-    }
-    panel.append(box);
-  }
-
-  // 自由球员市场
-  if (state.freeAgents.length > 0) {
-    const box = h('div', { class: 'contract-box' }, [
-      h('div', { class: 'card-title', text: '自由球员' }),
-      h('div', { class: 'muted small', text: '免转会费，只占工资空间。' }),
-    ]);
-    for (const player of [...state.freeAgents]
-      .sort((a, b) => b.overall - a.overall)
-      .slice(0, 8)) {
-      box.append(
-        h('div', { class: 'contract-row' }, [
-          h('span', { class: 'contract-name', text: player.name }),
-          h('span', { class: 'muted small', text: `${player.position} ${Math.round(player.overall)} · ${player.age} 岁` }),
-          h('span', { class: 'contract-fee', text: `年薪 ${formatMoney(playerWage(player))}` }),
-          h('button', {
-            class: 'btn btn-sm',
-            text: '签下',
-            on: { click: () => signFreeAgent(player) },
-          }),
-        ]),
-      );
-    }
-    panel.append(box);
-  }
+  renderContractSections(panel);
 
   if (!open) {
     panel.append(
