@@ -71,6 +71,10 @@ import { ROGUE_CARDS, aggregateBoosts, draftCards, opponentFor } from '../src/do
 import type { RogueCard } from '../src/domain/rogue.ts';
 import { SCENARIOS, gradeScenario, starsText } from '../src/domain/scenarios.ts';
 import type { Scenario } from '../src/domain/scenarios.ts';
+import { badge, h, toast } from './dom.ts';
+import { ANALYSTS } from './model.ts';
+import type { MatchPlan, SaveState, ScoutMission } from './model.ts';
+import { INJURY_TYPES, aiTactics, injuryLabel, objectiveFor, styleOf } from '../src/domain/club.ts';
 import { protestEvent, sponsorEvent, eventForStreak, lockerEvent } from '../src/domain/events.ts';
 import type { ClubEvent, EventOption, SponsorClause } from '../src/domain/events.ts';
 import type {
@@ -90,6 +94,11 @@ import type {
 const SAVE_KEY = 'laliga-manager-v1';
 const app = document.getElementById('app');
 if (!app) throw new Error('缺少 #app');
+
+/** 清空主容器 */
+function clear(): void {
+  app!.replaceChildren();
+}
 
 window.addEventListener('error', (event) => {
   const box = document.createElement('pre');
@@ -114,109 +123,6 @@ function scheduleOf(leagueId: string): [string, string][][] {
 
 let squadById = new Map<string, Player[]>();
 let playerById = new Map<string, Player>();
-
-interface SaveState {
-  version: number;
-  leagueId: string;
-  teamId: string;
-  season: number;
-  seed: number;
-  round: number;
-  results: MatchResult[];
-  tactics: Tactics;
-  /** 手动首发（11 个球员 id）；null 表示自动选最强阵容 */
-  lineup: string[] | null;
-  /** 转会预算（百万欧元） */
-  budget: number;
-  /** 年度工资上限（百万欧元） */
-  wageBudget: number;
-  /** 正在进行的转会谈判 */
-  negotiations: Record<string, NegotiationState>;
-  /** 本轮针对性备战（只对下一场有效） */
-  plan: MatchPlan | null;
-  /** 本赛季的董事会任务 */
-  missions: Mission[];
-  /** 国内杯赛 */
-  cup: CupState | null;
-  /** 是否有一场杯赛在等玩家 */
-  pendingCup: boolean;
-  training: TrainingFocus;
-  /** 球员体能 0-100 */
-  condition: Record<string, number>;
-  /** 训练带来的属性变化（整体覆盖） */
-  playerEdits: Record<string, Player['attributes']>;
-  /** 已经离开原队的球员 id */
-  transfersOut: string[];
-  /** 买进来的球员（完整对象） */
-  transfersIn: Player[];
-  /** 其他俱乐部收到的球员（用户卖出或 AI 交易） */
-  worldAdditions: Record<string, Player[]>;
-  /** 其他俱乐部被拿走的球员 id（AI 交易） */
-  worldRemovals: Record<string, string[]>;
-  /** 转会记录：和哪家俱乐部做的交易 */
-  transferLog: { season: number; round: number; incoming: boolean; player: string; club: string; fee: number }[];
-  /** 提前派出的分析师任务 */
-  scoutMissions: ScoutMission[];
-  /** 雇佣中的分析师 id */
-  analysts: string[];
-  /** 最近几轮的针对指令，用于 AI 反制 */
-  planHistory: { round: number; picks: string[] }[];
-  /** 分析师战绩 */
-  analystRep: Record<string, { correct: number; wrong: number; streak: number }>;
-  /** 球员合同到期赛季 */
-  contracts: Record<string, number>;
-  /** 自由球员 */
-  freeAgents: Player[];
-  /** 伤病剩余周数 */
-  injuries: Record<string, number>;
-  /** 伤病类型 */
-  injuryTypes: Record<string, string>;
-  /** 连续首发场次（负荷） */
-  matchLoad: Record<string, number>;
-  /** 黄牌累计 */
-  yellows: Record<string, number>;
-  /** 停赛剩余场次 */
-  suspensions: Record<string, number>;
-  /** 球队士气 0-100 */
-  morale: number;
-  /** 球迷支持度 0-100 */
-  fans: number;
-  /** 等待处理的俱乐部事件 */
-  pendingEvent: ClubEvent | null;
-  /** 赞助合同里的惩罚条款 */
-  sponsorDeal: SponsorClause | null;
-  /** 想离队的球员 */
-  unhappy: string[];
-}
-
-/** 情报分析师：等级越高，报告越准，周薪也越贵 */
-const ANALYSTS = [
-  { id: 'analyst-1', name: '马丁', skill: 1, wage: 0.1 },
-  { id: 'analyst-2', name: '罗德里格斯', skill: 2, wage: 0.2 },
-  { id: 'analyst-3', name: '陈', skill: 3, wage: 0.35 },
-];
-
-interface ScoutMission {
-  analystId: string;
-  /** 目标轮次（0 基） */
-  round: number;
-  opponentId: string;
-}
-
-interface MatchPlan {
-  round: number;
-  picks: string[];
-  /** 是否采用了分析师建议 */
-  trusted?: boolean;
-  /** 分析师判断是否错误 */
-  wrong?: boolean;
-  /** 预测首发 id，用于赛后复盘 */
-  predictedIds?: string[];
-  /** 预测打法 */
-  predictedStyle?: string;
-  /** 采用的分析师 */
-  analystId?: string;
-}
 
 let state: SaveState | null = null;
 
@@ -270,48 +176,6 @@ function rebuildWorld(): void {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* DOM 小工具                                                          */
-/* ------------------------------------------------------------------ */
-
-type Options = {
-  class?: string;
-  text?: string;
-  style?: Partial<CSSStyleDeclaration>;
-  on?: Record<string, EventListener>;
-  dataset?: Record<string, string>;
-};
-
-function h(tag: string, options: Options = {}, children: (Node | string)[] = []): HTMLElement {
-  const node = document.createElement(tag);
-  if (options.class) node.className = options.class;
-  if (options.text !== undefined) node.textContent = options.text;
-  if (options.style) Object.assign(node.style, options.style);
-  if (options.on) for (const [key, handler] of Object.entries(options.on)) node.addEventListener(key, handler);
-  if (options.dataset) for (const [key, value] of Object.entries(options.dataset)) node.dataset[key] = value;
-  for (const child of children) node.append(child);
-  return node;
-}
-
-function clear(): void {
-  app.replaceChildren();
-}
-
-function toast(message: string): void {
-  const node = h('div', { class: 'toast', text: message });
-  document.body.append(node);
-  setTimeout(() => node.remove(), 2200);
-}
-
-function badge(team: Team, size = 38): HTMLElement {
-  const node = h('div', { class: 'badge' }, [team.short.slice(0, 2)]);
-  node.style.width = `${size}px`;
-  node.style.height = `${size}px`;
-  node.style.background = `linear-gradient(135deg, ${team.colors[0]}, ${team.colors[1]})`;
-  node.style.fontSize = `${Math.round(size * 0.34)}px`;
-  return node;
-}
-
 function teamName(id: string): string {
   return teamById.get(id)?.short ?? id;
 }
@@ -340,18 +204,6 @@ function matchPlayers(teamId: string): Player[] {
     }
     return { ...player, attributes, overall: Math.round(weightedOverall(player.position, attributes)) };
   });
-}
-
-/** 伤病类型：轻伤到重伤，恢复周数和提示颜色不同 */
-const INJURY_TYPES = [
-  { id: 'knock', label: '碰撞硬伤', min: 1, max: 1 },
-  { id: 'muscle', label: '肌肉拉伤', min: 2, max: 3 },
-  { id: 'ligament', label: '韧带损伤', min: 4, max: 6 },
-  { id: 'fracture', label: '骨折', min: 8, max: 12 },
-] as const;
-
-function injuryLabel(type: string | undefined): string {
-  return INJURY_TYPES.find((item) => item.id === type)?.label ?? '伤病';
 }
 
 /** 一轮结束后的伤停、士气与红黄牌结算。 */
@@ -832,14 +684,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
   renderHub(tab);
 }
 
-/** 董事会目标：按俱乐部强度给出一个赛季定位，给玩家一个“为什么踢”的理由。 */
-function objectiveFor(team: Team): string {
-  if (team.strength >= 86) return '董事会目标：夺冠';
-  if (team.strength >= 80) return '董事会目标：前四（欧冠资格）';
-  if (team.strength >= 74) return '董事会目标：争夺欧战席位';
-  if (team.strength >= 69) return '董事会目标：稳居中游';
-  return '董事会目标：保级';
-}
+
 
 /* ------------------------------------------------------------------ */
 /* Roguelike 模式                                                      */
@@ -3750,32 +3595,7 @@ function toMatchResult(detail: DetailedMatch, round: number): MatchResult {
 
 function tacticsOf(teamId: string): Tactics {
   if (state && state.teamId === teamId && state.tactics) return state.tactics;
-  return aiTactics(teamId);
-}
-
-/** AI 球队的固定战术风格：按队名 + 赛季确定性生成，便于赛前分析和克制 */
-function aiTactics(teamId: string): Tactics {
-  const rand = seededRandom(`ai-tactics:${teamId}:${state?.season ?? 1}`);
-  const formations = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2'];
-  const formation = formations[Math.floor(rand() * formations.length)];
-  return {
-    formation,
-    pressing: 35 + Math.floor(rand() * 50),
-    lineHeight: 35 + Math.floor(rand() * 50),
-    tempo: 40 + Math.floor(rand() * 45),
-    width: 40 + Math.floor(rand() * 45),
-    passing: (['short', 'mixed', 'long'] as const)[Math.floor(rand() * 3)],
-  };
-}
-
-/** 把战术滑块归类成一句“主要打法” */
-function styleOf(tactics: Tactics): string {
-  if (tactics.pressing >= 66) return '高位逼抢';
-  if (tactics.pressing <= 40 && tactics.lineHeight <= 45) return '稳守反击';
-  if (tactics.width >= 72) return '两翼齐飞';
-  if (tactics.passing === 'long' || tactics.tempo >= 70) return '长传冲吊';
-  if (tactics.passing === 'short' && tactics.tempo <= 48) return '控球渗透';
-  return '均衡推进';
+  return aiTactics(teamId, state?.season ?? 1);
 }
 
 function lineupOf(teamId: string): string[] | undefined {

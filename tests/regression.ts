@@ -8,6 +8,7 @@ import { createNegotiation, evaluateOffer } from '../src/domain/negotiation.ts';
 import { matchdayDates } from '../src/domain/calendar.ts';
 import { simulateSeason } from '../src/engine/season.ts';
 import { seededRandom } from '../src/domain/rng.ts';
+import { aiTactics, styleOf } from '../src/domain/club.ts';
 
 let passed = 0;
 
@@ -23,6 +24,13 @@ check('96 支球队都至少 20 人', () => {
   for (const entry of world) {
     assert.ok(entry.players.length >= 20, `${entry.team.id} 只有 ${entry.players.length} 人`);
   }
+});
+
+check('AI 战术确定且能归类打法', () => {
+  const first = aiTactics('man-city', 1);
+  const second = aiTactics('man-city', 1);
+  assert.deepEqual(first, second);
+  assert.ok(['高位逼抢', '稳守反击', '两翼齐飞', '长传冲吊', '控球渗透', '均衡推进'].includes(styleOf(first)));
 });
 
 check('2026-27 联赛结构与升降级', () => {
