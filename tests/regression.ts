@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildLeague, buildWorld } from '../src/data/build.ts';
+import { TEAMS_BY_LEAGUE } from '../src/data/leagues.ts';
 import { FORMATIONS } from '../src/domain/tactics.ts';
 import { pickBestXI, rateXI } from '../src/engine/match.ts';
 import { applySubstitution, createMatch } from '../src/engine/match-sim.ts';
@@ -22,6 +23,27 @@ check('96 支球队都至少 20 人', () => {
   for (const entry of world) {
     assert.ok(entry.players.length >= 20, `${entry.team.id} 只有 ${entry.players.length} 人`);
   }
+});
+
+check('2026-27 联赛结构与升降级', () => {
+  assert.equal(TEAMS_BY_LEAGUE.pl.length, 20);
+  assert.equal(TEAMS_BY_LEAGUE.laliga.length, 20);
+  assert.equal(TEAMS_BY_LEAGUE.seriea.length, 20);
+  assert.equal(TEAMS_BY_LEAGUE.bundesliga.length, 18);
+  assert.equal(TEAMS_BY_LEAGUE.ligue1.length, 18);
+
+  const has = (leagueId: string, teamId: string): boolean =>
+    (TEAMS_BY_LEAGUE[leagueId] ?? []).some((team) => team.id === teamId);
+  assert.ok(has('laliga', 'racing') && has('laliga', 'deportivo') && has('laliga', 'malaga'));
+  assert.ok(!has('laliga', 'mallorca') && !has('laliga', 'girona') && !has('laliga', 'oviedo'));
+  assert.ok(has('pl', 'coventry') && has('pl', 'ipswich') && has('pl', 'hull'));
+  assert.ok(!has('pl', 'wolves') && !has('pl', 'burnley') && !has('pl', 'west-ham'));
+  assert.ok(has('seriea', 'venezia') && has('seriea', 'frosinone') && has('seriea', 'monza'));
+  assert.ok(!has('seriea', 'verona') && !has('seriea', 'cremonese') && !has('seriea', 'pisa'));
+  assert.ok(has('bundesliga', 'schalke') && has('bundesliga', 'elversberg') && has('bundesliga', 'paderborn'));
+  assert.ok(!has('bundesliga', 'heidenheim') && !has('bundesliga', 'st-pauli') && !has('bundesliga', 'wolfsburg'));
+  assert.ok(has('ligue1', 'troyes') && has('ligue1', 'le-mans'));
+  assert.ok(!has('ligue1', 'nantes') && !has('ligue1', 'metz'));
 });
 
 check('位置适配：客串会明显降低攻防评分', () => {
