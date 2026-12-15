@@ -441,10 +441,15 @@ src/
 
 web/
   index.html         单页入口
-  app.ts             界面逻辑（选联赛 / 选队 / 主页 / 比赛播放 / 中场调整 / 结算）
+  app.ts             界面主体（选联赛 / 选队 / 主页 / 比赛播放 / 中场调整 / 结算）
+  dom.ts             DOM 工具（h / toast / badge）
+  model.ts           存档结构与分析师常量
   pitch.ts           Canvas 战术板
   style.css          样式
   scene.html         战术板单独调试页
+
+src/domain/club.ts   纯领域函数（伤病类型、AI 战术归类、董事会目标）
+tests/regression.ts  回归测试（名单 / 升降级 / 位置适配 / 谈判 / 换人 / 赛程 / 平衡）
 ```
 
 ## 比赛引擎怎么算一场比赛
