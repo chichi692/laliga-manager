@@ -68,8 +68,7 @@ import {
 } from '../src/domain/cup.ts';
 import type { CupMatch, CupState } from '../src/domain/cup.ts';
 import { configureRogue, playRogueMatch, renderRogueSetup, startRogue } from './rogue.ts';
-import { SCENARIOS, gradeScenario, starsText } from '../src/domain/scenarios.ts';
-import type { Scenario } from '../src/domain/scenarios.ts';
+import { configureScenarios, playScenario, renderScenarioList } from './scenarios.ts';
 import { badge, h, toast } from './dom.ts';
 import { ANALYSTS } from './model.ts';
 import type { MatchPlan, SaveState, ScoutMission } from './model.ts';
@@ -126,6 +125,15 @@ let playerById = new Map<string, Player>();
 configureRogue({
   teamById,
   squad: (teamId) => squadById.get(teamId) ?? [],
+  renderSetup: () => renderSetup(),
+});
+
+configureScenarios({
+  teamById,
+  squad: (teamId) => squadById.get(teamId) ?? [],
+  ensureWorld: () => {
+    if (squadById.size === 0) rebuildWorld();
+  },
   renderSetup: () => renderSetup(),
 });
 
@@ -691,150 +699,6 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
 
 /* 主页                                                                */
 /* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/* 情景挑战                                                            */
-/* ------------------------------------------------------------------ */
-
-const SCENARIO_KEY = 'laliga-manager-scenarios-v1';
-
-function loadScenarioStars(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(SCENARIO_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveScenarioStars(stars: Record<string, number>): void {
-  localStorage.setItem(SCENARIO_KEY, JSON.stringify(stars));
-}
-
-function renderScenarioList(): void {
-  clear();
-  app.append(
-    h('div', { class: 'hero' }, [
-      h('h1', { text: '情景挑战' }),
-      h('p', { text: '截取真实残局，看你剩下这点时间能翻出什么' }),
-    ]),
-  );
-
-  const stars = loadScenarioStars();
-  const grid = h('div', { class: 'scenario-grid' });
-
-  for (const scenario of SCENARIOS) {
-    const card = h('div', { class: 'card scenario-card' }, [
-      h('div', { class: 'card-title', text: scenario.name }),
-      h('div', { class: 'muted', text: scenario.description }),
-      h('div', { class: 'scenario-meta' }, [
-        h('span', { class: 'muted small', text: `目标：${scenario.objectiveText}` }),
-        h('span', { class: 'stars', text: starsText(stars[scenario.id] ?? 0) }),
-      ]),
-      h('button', {
-        class: 'btn btn-primary',
-        text: '开始挑战',
-        on: { click: () => playScenario(scenario.id) },
-      }),
-    ]);
-    grid.append(card);
-  }
-  app.append(grid);
-
-  app.append(
-    h('div', { class: 'controls' }, [
-      h('button', { class: 'btn', text: '返回', on: { click: () => renderSetup() } }),
-    ]),
-  );
-}
-
-function playScenario(id: string): void {
-  const scenario = SCENARIOS.find((item) => item.id === id);
-  if (!scenario) return;
-  if (squadById.size === 0) rebuildWorld();
-
-  const homeTeamId = scenario.home ? scenario.teamId : scenario.opponentId;
-  const awayTeamId = scenario.home ? scenario.opponentId : scenario.teamId;
-  const rand = seededRandom(`scenario:${scenario.id}:${Date.now() % 1000000}`);
-
-  const engine = createMatch(
-    {
-      teamId: homeTeamId,
-      teamName: teamById.get(homeTeamId)?.name ?? homeTeamId,
-      players: squadById.get(homeTeamId) ?? [],
-    },
-    {
-      teamId: awayTeamId,
-      teamName: teamById.get(awayTeamId)?.name ?? awayTeamId,
-      players: squadById.get(awayTeamId) ?? [],
-    },
-    rand,
-    true,
-    undefined,
-    0,
-    {
-      minute: scenario.minute,
-      homeGoals: scenario.homeGoals,
-      awayGoals: scenario.awayGoals,
-      sentOffTeamId: scenario.sentOffTeamId,
-    },
-  );
-
-  playMinutes(engine, engine.lastMinute);
-  const detail = finishMatch(engine);
-
-  const userIsHome = scenario.home;
-  const scored = userIsHome ? detail.homeGoals : detail.awayGoals;
-  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
-  const stars = gradeScenario(scenario, scored, conceded);
-
-  const stored = loadScenarioStars();
-  stored[scenario.id] = Math.max(stored[scenario.id] ?? 0, stars);
-  saveScenarioStars(stored);
-
-  renderScenarioResult(scenario, detail, stars, stored[scenario.id]);
-}
-
-function renderScenarioResult(
-  scenario: Scenario,
-  detail: DetailedMatch,
-  stars: number,
-  best: number,
-): void {
-  clear();
-  const homeName = teamById.get(detail.homeId)?.name ?? detail.homeId;
-  const awayName = teamById.get(detail.awayId)?.name ?? detail.awayId;
-
-  app.append(
-    h('div', { class: 'final-banner' }, [
-      h('div', { class: 'muted', text: scenario.name }),
-      h('div', { class: 'big', text: `${homeName} ${detail.homeGoals} - ${detail.awayGoals} ${awayName}` }),
-      h('div', { class: 'stars', text: starsText(stars) }),
-      h('div', { class: 'muted', text: `目标：${scenario.objectiveText} · 最佳成绩 ${starsText(best)}` }),
-    ]),
-  );
-
-  const goalEvents = detail.events.filter((event) => event.type === 'goal' && event.text);
-  if (goalEvents.length > 0) {
-    const list = h('div', { class: 'card' }, [h('div', { class: 'card-title', text: '进球' })]);
-    for (const event of goalEvents) {
-      list.append(
-        h('div', { class: 'event goal' }, [
-          h('div', { class: 'min', text: `${event.minute}'` }),
-          h('div', { text: event.text }),
-        ]),
-      );
-    }
-    app.append(list);
-  }
-
-  app.append(
-    h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
-      h('button', { class: 'btn btn-primary', text: '再试一次', on: { click: () => playScenario(scenario.id) } }),
-      h('button', { class: 'btn', text: '返回列表', on: { click: () => renderScenarioList() } }),
-    ]),
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* 国内杯赛                                                            */

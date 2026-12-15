@@ -444,6 +444,8 @@ web/
   app.ts             界面主体（选联赛 / 选队 / 主页 / 比赛播放 / 中场调整 / 结算）
   dom.ts             DOM 工具（h / toast / badge）
   model.ts           存档结构与分析师常量
+  rogue.ts           Roguelike 模式（独立存档）
+  scenarios.ts       情景挑战模式
   pitch.ts           Canvas 战术板
   style.css          样式
   scene.html         战术板单独调试页
