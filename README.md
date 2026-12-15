@@ -33,7 +33,7 @@ node server.ts
 - 只模拟你所在联赛的比赛，其他联赛保持静态
 - 转会市场跨联赛，可以从任何球队买人
 
-**数据分层**：44 队真实名单（西甲 20 队 + 英超、意甲、德甲、法甲各前 6 队），其余 52 队是生成名单（按联赛国籍生成姓名，位置结构固定）。名单按 **2026-27 赛季**更新，改 [squads.ts](src/data/squads.ts) 即可。
+**数据分层**：44 队真实名单（西甲 20 队 + 英超、意甲、德甲、法甲各前 6 队），其余 52 队是生成名单（按联赛国籍生成姓名，位置结构固定）。名单按 **2026-27 赛季**更新，改 [squads.ts](src/data/squads.ts) 即可。真实名单不足 20 人时会用该联赛的生成名单自动补到 20 人，保证轮换和伤病后仍能排阵。
 
 ```bash
 node src/cli/world.ts                     # 打印 96 队的分档与评分
@@ -382,6 +382,9 @@ node src/cli/tactics.ts                   # 对比不同战术的实际效果（
 node src/cli/subs.ts                      # 对比中场调整前后的效果（每种 600 场）
 node src/cli/training.ts                  # 身价曲线 + 38 周训练的成长结果
 node src/cli/ratings.ts                   # 每队首发评分
+node tests/regression.ts                  # 回归测试（名单、位置适配、谈判、换人、赛程、平衡）
+npm test                                  # 同上
+npm run validate                          # 数据体检
 node src/cli/validate.ts                  # 名单体检
 ```
 
