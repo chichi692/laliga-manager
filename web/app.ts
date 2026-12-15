@@ -1,0 +1,4726 @@
+import { LEAGUES, LEAGUE_BY_ID, ALL_TEAMS, TEAMS_BY_LEAGUE } from '../src/data/leagues.ts';
+import { buildWorld, weightedOverall } from '../src/data/build.ts';
+import { buildSchedule, sortTable } from '../src/engine/season.ts';
+import { simulateDetailedMatch } from '../src/engine/match-sim.ts';
+import { seededRandom } from '../src/domain/rng.ts';
+import { drawPitch, playScene, setupCanvas } from './pitch.ts';
+import { ATTRIBUTE_KEYS, ATTRIBUTE_LABELS, POSITION_LABELS } from '../src/domain/types.ts';
+import {
+  DEFAULT_TACTICS,
+  FORMATIONS,
+  FORMATION_IDS,
+  TACTIC_LABELS,
+  tacticalModifiers,
+} from '../src/domain/tactics.ts';
+import type { Tactics } from '../src/domain/tactics.ts';
+import { pickBestXI } from '../src/engine/match.ts';
+import { effectiveOverall, positionFit } from '../src/data/positions.ts';
+import {
+  applySubstitution,
+  applyTactics,
+  createMatch,
+  decisionOptions,
+  finishMatch,
+  getStats,
+  playMinutes,
+  resolvePending,
+} from '../src/engine/match-sim.ts';
+import type { MatchBoosts, MatchState } from '../src/engine/match-sim.ts';
+import {
+  askingPrice,
+  demandedWage,
+  formatMoney,
+  playerValue,
+  playerWage,
+  sellingPrice,
+  startingBudget,
+  transferInterest,
+  wageAllowance,
+} from '../src/data/value.ts';
+import { TRAINING_OPTIONS, trainPlayer, clampCondition, recoverCondition } from '../src/engine/training.ts';
+import type { TrainingFocus } from '../src/engine/training.ts';
+import {
+  DAY_LABELS,
+  daysBetweenRounds,
+  formatDate,
+  matchdayDates,
+  weekPlanForGap,
+} from '../src/domain/calendar.ts';
+import { evaluateBoard } from '../src/domain/board.ts';
+import { createNegotiation, evaluateOffer } from '../src/domain/negotiation.ts';
+import type { NegotiationState } from '../src/domain/negotiation.ts';
+import {
+  INSTRUCTION_OPTIONS,
+  WEAKNESS_LABELS,
+  boostsFromPicks,
+  scoutReport as buildScoutReport,
+  weaknessesFromXI,
+} from '../src/domain/prep.ts';
+import { generateMissions, missionLabel, missionProgress } from '../src/domain/missions.ts';
+import type { Mission, SeasonSummary } from '../src/domain/missions.ts';
+import {
+  CUP_CHECKPOINTS,
+  createCup,
+  cupOpponent,
+  cupRoundName,
+  simulateCupStage,
+  userCupMatch,
+} from '../src/domain/cup.ts';
+import type { CupMatch, CupState } from '../src/domain/cup.ts';
+import { ROGUE_CARDS, aggregateBoosts, draftCards, opponentFor } from '../src/domain/rogue.ts';
+import type { RogueCard } from '../src/domain/rogue.ts';
+import { SCENARIOS, gradeScenario, starsText } from '../src/domain/scenarios.ts';
+import type { Scenario } from '../src/domain/scenarios.ts';
+import { protestEvent, sponsorEvent, eventForStreak, lockerEvent } from '../src/domain/events.ts';
+import type { ClubEvent, EventOption, SponsorClause } from '../src/domain/events.ts';
+import type {
+  DetailedMatch,
+  MatchEvent,
+  MatchResult,
+  Player,
+  TableRow,
+  Team,
+} from '../src/domain/types.ts';
+
+/**
+ * 界面主逻辑：没有框架，一个屏幕一个 render 函数。
+ * 数据全部来自 src/ 下的引擎，保证「界面看到的就是模拟算出来的」。
+ */
+
+const SAVE_KEY = 'laliga-manager-v1';
+const app = document.getElementById('app');
+if (!app) throw new Error('缺少 #app');
+
+window.addEventListener('error', (event) => {
+  const box = document.createElement('pre');
+  box.style.cssText = 'color:#f87171;padding:20px;white-space:pre-wrap;font-size:13px';
+  box.textContent = `出错了：${event.message}\n${event.error?.stack ?? ''}`;
+  document.body.append(box);
+});
+
+const teamById = new Map(ALL_TEAMS.map((team) => [team.id, team] as [string, Team]));
+
+/** 每个联赛各自一份赛程（20 队 38 轮 / 18 队 34 轮） */
+const scheduleByLeague = new Map<string, [string, string][][]>(
+  LEAGUES.map((league) => [
+    league.id,
+    buildSchedule((TEAMS_BY_LEAGUE[league.id] ?? []).map((team) => team.id)),
+  ]),
+);
+
+function scheduleOf(leagueId: string): [string, string][][] {
+  return scheduleByLeague.get(leagueId) ?? [];
+}
+
+let squadById = new Map<string, Player[]>();
+let playerById = new Map<string, Player>();
+
+interface SaveState {
+  version: number;
+  leagueId: string;
+  teamId: string;
+  season: number;
+  seed: number;
+  round: number;
+  results: MatchResult[];
+  tactics: Tactics;
+  /** 手动首发（11 个球员 id）；null 表示自动选最强阵容 */
+  lineup: string[] | null;
+  /** 转会预算（百万欧元） */
+  budget: number;
+  /** 年度工资上限（百万欧元） */
+  wageBudget: number;
+  /** 正在进行的转会谈判 */
+  negotiations: Record<string, NegotiationState>;
+  /** 本轮针对性备战（只对下一场有效） */
+  plan: MatchPlan | null;
+  /** 本赛季的董事会任务 */
+  missions: Mission[];
+  /** 国内杯赛 */
+  cup: CupState | null;
+  /** 是否有一场杯赛在等玩家 */
+  pendingCup: boolean;
+  training: TrainingFocus;
+  /** 球员体能 0-100 */
+  condition: Record<string, number>;
+  /** 训练带来的属性变化（整体覆盖） */
+  playerEdits: Record<string, Player['attributes']>;
+  /** 已经离开原队的球员 id */
+  transfersOut: string[];
+  /** 买进来的球员（完整对象） */
+  transfersIn: Player[];
+  /** 其他俱乐部收到的球员（用户卖出或 AI 交易） */
+  worldAdditions: Record<string, Player[]>;
+  /** 转会记录：和哪家俱乐部做的交易 */
+  transferLog: { season: number; round: number; incoming: boolean; player: string; club: string; fee: number }[];
+  /** 提前派出的分析师任务 */
+  scoutMissions: ScoutMission[];
+  /** 雇佣中的分析师 id */
+  analysts: string[];
+  /** 最近几轮的针对指令，用于 AI 反制 */
+  planHistory: { round: number; picks: string[] }[];
+  /** 分析师战绩 */
+  analystRep: Record<string, { correct: number; wrong: number; streak: number }>;
+  /** 伤病剩余周数 */
+  injuries: Record<string, number>;
+  /** 伤病类型 */
+  injuryTypes: Record<string, string>;
+  /** 连续首发场次（负荷） */
+  matchLoad: Record<string, number>;
+  /** 黄牌累计 */
+  yellows: Record<string, number>;
+  /** 停赛剩余场次 */
+  suspensions: Record<string, number>;
+  /** 球队士气 0-100 */
+  morale: number;
+  /** 球迷支持度 0-100 */
+  fans: number;
+  /** 等待处理的俱乐部事件 */
+  pendingEvent: ClubEvent | null;
+  /** 赞助合同里的惩罚条款 */
+  sponsorDeal: SponsorClause | null;
+  /** 想离队的球员 */
+  unhappy: string[];
+}
+
+/** 情报分析师：等级越高，报告越准，周薪也越贵 */
+const ANALYSTS = [
+  { id: 'analyst-1', name: '马丁', skill: 1, wage: 0.1 },
+  { id: 'analyst-2', name: '罗德里格斯', skill: 2, wage: 0.2 },
+  { id: 'analyst-3', name: '陈', skill: 3, wage: 0.35 },
+];
+
+interface ScoutMission {
+  analystId: string;
+  /** 目标轮次（0 基） */
+  round: number;
+  opponentId: string;
+}
+
+interface MatchPlan {
+  round: number;
+  picks: string[];
+  /** 是否采用了分析师建议 */
+  trusted?: boolean;
+  /** 分析师判断是否错误 */
+  wrong?: boolean;
+  /** 预测首发 id，用于赛后复盘 */
+  predictedIds?: string[];
+  /** 预测打法 */
+  predictedStyle?: string;
+  /** 采用的分析师 */
+  analystId?: string;
+}
+
+let state: SaveState | null = null;
+
+/* ------------------------------------------------------------------ */
+/* 世界重建：名单 + 转会 + 训练成长                                     */
+/* ------------------------------------------------------------------ */
+
+function applyEdits(player: Player): Player {
+  const edit = state?.playerEdits?.[player.id];
+  if (!edit) return player;
+  const attributes = { ...player.attributes, ...edit };
+  return { ...player, attributes, overall: Math.round(weightedOverall(player.position, attributes)) };
+}
+
+function rebuildWorld(): void {
+  const base = buildWorld();
+  const out = new Set(state?.transfersOut ?? []);
+  squadById = new Map();
+  playerById = new Map();
+
+  for (const entry of base) {
+    let players = entry.players.filter((player) => !out.has(player.id)).map(applyEdits);
+    // 卖方收到的球员直接加入，不再被 out 过滤（out 只表示“离开原俱乐部”）
+    const received = (state?.worldAdditions[entry.team.id] ?? []).map((player) =>
+      applyEdits({ ...player, teamId: entry.team.id }),
+    );
+    players = [...players, ...received];
+    if (state && entry.team.id === state.teamId) {
+      const extras = state.transfersIn.map((player) => applyEdits({ ...player, teamId: entry.team.id }));
+      players = [...players, ...extras];
+    }
+    squadById.set(entry.team.id, players);
+    for (const player of players) playerById.set(player.id, player);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* DOM 小工具                                                          */
+/* ------------------------------------------------------------------ */
+
+type Options = {
+  class?: string;
+  text?: string;
+  style?: Partial<CSSStyleDeclaration>;
+  on?: Record<string, EventListener>;
+  dataset?: Record<string, string>;
+};
+
+function h(tag: string, options: Options = {}, children: (Node | string)[] = []): HTMLElement {
+  const node = document.createElement(tag);
+  if (options.class) node.className = options.class;
+  if (options.text !== undefined) node.textContent = options.text;
+  if (options.style) Object.assign(node.style, options.style);
+  if (options.on) for (const [key, handler] of Object.entries(options.on)) node.addEventListener(key, handler);
+  if (options.dataset) for (const [key, value] of Object.entries(options.dataset)) node.dataset[key] = value;
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function clear(): void {
+  app.replaceChildren();
+}
+
+function toast(message: string): void {
+  const node = h('div', { class: 'toast', text: message });
+  document.body.append(node);
+  setTimeout(() => node.remove(), 2200);
+}
+
+function badge(team: Team, size = 38): HTMLElement {
+  const node = h('div', { class: 'badge' }, [team.short.slice(0, 2)]);
+  node.style.width = `${size}px`;
+  node.style.height = `${size}px`;
+  node.style.background = `linear-gradient(135deg, ${team.colors[0]}, ${team.colors[1]})`;
+  node.style.fontSize = `${Math.round(size * 0.34)}px`;
+  return node;
+}
+
+function teamName(id: string): string {
+  return teamById.get(id)?.short ?? id;
+}
+
+function unavailable(playerId: string): boolean {
+  if (!state) return false;
+  return (state.injuries[playerId] ?? 0) > 0 || (state.suspensions[playerId] ?? 0) > 0;
+}
+
+/**
+ * 上场版本的球员：伤停球员直接排除，其余按体能和士气打折。
+ */
+function matchPlayers(teamId: string): Player[] {
+  const players = (squadById.get(teamId) ?? []).filter((player) => !unavailable(player.id));
+  if (!state || state.teamId !== teamId) return players;
+
+  const moraleFactor = 0.98 + 0.04 * (state.morale / 100);
+  return players.map((player) => {
+    const condition = state!.condition[player.id] ?? 100;
+    const unhappyFactor = state!.unhappy.includes(player.id) ? 0.96 : 1;
+    const factor = (0.85 + 0.15 * (condition / 100)) * moraleFactor * unhappyFactor;
+    if (Math.abs(factor - 1) < 0.004) return player;
+    const attributes = { ...player.attributes };
+    for (const key of ATTRIBUTE_KEYS) {
+      attributes[key] = Math.max(30, Math.round(attributes[key] * factor));
+    }
+    return { ...player, attributes, overall: Math.round(weightedOverall(player.position, attributes)) };
+  });
+}
+
+/** 伤病类型：轻伤到重伤，恢复周数和提示颜色不同 */
+const INJURY_TYPES = [
+  { id: 'knock', label: '碰撞硬伤', min: 1, max: 1 },
+  { id: 'muscle', label: '肌肉拉伤', min: 2, max: 3 },
+  { id: 'ligament', label: '韧带损伤', min: 4, max: 6 },
+  { id: 'fracture', label: '骨折', min: 8, max: 12 },
+] as const;
+
+function injuryLabel(type: string | undefined): string {
+  return INJURY_TYPES.find((item) => item.id === type)?.label ?? '伤病';
+}
+
+/** 一轮结束后的伤停、士气与红黄牌结算。 */
+function processRoundAftermath(detail: DetailedMatch): void {
+  if (!state) return;
+  const myId = state.teamId;
+  const isHome = detail.homeId === myId;
+
+  // 先给旧的伤病、停赛倒计时
+  for (const id of Object.keys(state.injuries)) {
+    state.injuries[id] -= 1;
+    if (state.injuries[id] <= 0) {
+      delete state.injuries[id];
+      delete state.injuryTypes[id];
+    }
+  }
+  for (const id of Object.keys(state.suspensions)) {
+    state.suspensions[id] -= 1;
+    if (state.suspensions[id] <= 0) delete state.suspensions[id];
+  }
+
+  const scored = isHome ? detail.homeGoals : detail.awayGoals;
+  const conceded = isHome ? detail.awayGoals : detail.homeGoals;
+  const delta = scored > conceded ? 6 : scored === conceded ? 1 : -6;
+  // 士气向 50 回归，避免连败后一路跌进死亡螺旋
+  const reverted = state.morale + (50 - state.morale) * 0.05;
+  state.morale = Math.round(Math.max(0, Math.min(100, reverted + delta)));
+
+  // 黄牌累计，满 5 张停 1 场
+  for (const event of detail.events) {
+    if (event.type !== 'card' || event.teamId !== myId || !event.playerId) continue;
+    const count = (state.yellows[event.playerId] ?? 0) + 1;
+    state.yellows[event.playerId] = count;
+    if (count % 5 === 0) {
+      state.suspensions[event.playerId] = (state.suspensions[event.playerId] ?? 0) + 1;
+    }
+  }
+
+  // 连续作战负荷：首发 +1，替补/未出场 -1
+  const starters = isHome ? detail.lineups.home : detail.lineups.away;
+  const squad = squadById.get(myId) ?? [];
+  const starterSet = new Set(starters);
+  for (const player of squad) {
+    const load = state.matchLoad[player.id] ?? 0;
+    state.matchLoad[player.id] = starterSet.has(player.id) ? load + 1 : Math.max(0, load - 1);
+  }
+
+  // 两场间隔越短，恢复越不足，受伤概率越高
+  const leagueRounds = scheduleOf(state.leagueId).length;
+  const gap =
+    state.round < leagueRounds ? daysBetweenRounds(state.leagueId, state.round, leagueRounds) : 7;
+
+  // 伤病：体能、连续首发、赛程密度、年龄共同决定风险
+  const rand = seededRandom(`injury:${state.seed}:${state.season}:${state.round}`);
+  const injuredNow: string[] = [];
+
+  for (const id of starters) {
+    const player = playerById.get(id);
+    if (!player) continue;
+    if ((state.injuries[id] ?? 0) > 0) continue;
+
+    const condition = state.condition[id] ?? 100;
+    const load = state.matchLoad[id] ?? 1;
+    const fatigue = ((100 - condition) / 100) * 0.05;
+    const loadRisk = load >= 4 ? 0.02 : load >= 3 ? 0.012 : load >= 2 ? 0.006 : 0;
+    const shortWeek = gap <= 4 ? 0.008 : 0;
+    const ageRisk = player.age >= 33 ? 0.016 : player.age >= 31 ? 0.008 : player.age <= 20 ? -0.004 : 0;
+    const risk = Math.max(0.003, Math.min(0.16, 0.006 + fatigue + loadRisk + shortWeek + ageRisk));
+
+    if (rand() >= risk) continue;
+
+    // 负荷越高，重伤概率越大（但设上限，避免连续作战必重伤）
+    const roll = rand() - Math.min(0.06, load * 0.015);
+    const type =
+      roll < 0.52
+        ? INJURY_TYPES[0]
+        : roll < 0.84
+          ? INJURY_TYPES[1]
+          : roll < 0.96
+            ? INJURY_TYPES[2]
+            : INJURY_TYPES[3];
+    const weeks = type.min + Math.floor(rand() * (type.max - type.min + 1));
+    state.injuries[id] = Math.max(state.injuries[id] ?? 0, weeks);
+    state.injuryTypes[id] = type.id;
+    injuredNow.push(`${player.name}（${type.label}，${weeks} 周）`);
+  }
+
+  if (injuredNow.length > 0) {
+    toast(`伤病：${injuredNow.join('、')}`);
+  }
+}
+
+/** 一周的体能循环：比赛日 → 恢复 → 训练 → 恢复，按天结算 */
+function applyWeeklyCycle(starterIds: string[]): void {
+  if (!state) return;
+  const squad = squadById.get(state.teamId) ?? [];
+  const starters = new Set(starterIds);
+  const focus =
+    TRAINING_OPTIONS.find((option) => option.id === state.training) ?? TRAINING_OPTIONS[0];
+
+  // 两场比赛间隔越短，恢复日越少（一周双赛）
+  const leagueSchedule = scheduleOf(state.leagueId);
+  const gap =
+    state.round < leagueSchedule.length
+      ? daysBetweenRounds(state.leagueId, state.round - 1, leagueSchedule.length)
+      : 7;
+  const plan = weekPlanForGap(gap);
+
+  for (const player of squad) {
+    let condition = state.condition[player.id] ?? 100;
+    for (const day of plan) {
+      if (day === 'match') {
+        condition -= starters.has(player.id) ? 18 : 6;
+      } else if (day === 'training') {
+        condition = recoverCondition(player, condition - focus.condition, 0.05);
+      } else {
+        condition = recoverCondition(player, condition, 0.18);
+      }
+    }
+    state.condition[player.id] = clampCondition(condition);
+  }
+
+  // 训练成长每周结算一次
+  const rand = seededRandom(`train:${state.seed}:${state.season}:${state.round}`);
+  for (const player of squad) {
+    const outcome = trainPlayer(player, state.training, rand);
+    if (outcome.gains.length + outcome.declines.length > 0) {
+      state.playerEdits[player.id] = outcome.attributes;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 存档                                                                */
+/* ------------------------------------------------------------------ */
+
+function loadSave(): SaveState | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SaveState;
+    const team = teamById.get(parsed.teamId);
+    if (!team) return null;
+    if (parsed.version < 1 || parsed.version > 19) return null;
+
+    // 旧存档字段补齐
+    if (!parsed.leagueId) parsed.leagueId = team.leagueId;
+    if (!parsed.tactics) parsed.tactics = { ...DEFAULT_TACTICS };
+    if (parsed.lineup === undefined) parsed.lineup = null;
+    if (parsed.budget === undefined) parsed.budget = startingBudget(team.strength);
+    if (parsed.wageBudget === undefined) parsed.wageBudget = 0;
+    if (!parsed.negotiations) parsed.negotiations = {};
+    if (parsed.plan === undefined) parsed.plan = null;
+    if (!parsed.missions || parsed.missions.length === 0) {
+      const rounds = scheduleOf(parsed.leagueId).length;
+      parsed.missions = generateMissions(
+        parsed.seed,
+        parsed.season,
+        team,
+        TEAMS_BY_LEAGUE[parsed.leagueId] ?? [],
+        rounds,
+      );
+    }
+    if (!parsed.training) parsed.training = 'recovery';
+    if (!parsed.condition) parsed.condition = {};
+    if (!parsed.playerEdits) parsed.playerEdits = {};
+    if (!parsed.transfersOut) parsed.transfersOut = [];
+    if (!parsed.transfersIn) parsed.transfersIn = [];
+    if (!parsed.worldAdditions) parsed.worldAdditions = {};
+    if (!parsed.transferLog) parsed.transferLog = [];
+    if (!parsed.scoutMissions) parsed.scoutMissions = [];
+    if (!parsed.analysts) parsed.analysts = ['analyst-1'];
+    if (!parsed.planHistory) parsed.planHistory = [];
+    if (!parsed.analystRep) parsed.analystRep = {};
+    if (!parsed.injuries) parsed.injuries = {};
+    if (!parsed.injuryTypes) parsed.injuryTypes = {};
+    if (!parsed.matchLoad) parsed.matchLoad = {};
+    if (!parsed.yellows) parsed.yellows = {};
+    if (!parsed.suspensions) parsed.suspensions = {};
+    if (parsed.morale === undefined) parsed.morale = 60;
+    if (parsed.fans === undefined) parsed.fans = 60;
+    if (parsed.pendingEvent === undefined) parsed.pendingEvent = null;
+    if (parsed.sponsorDeal === undefined) parsed.sponsorDeal = null;
+    if (!parsed.unhappy) parsed.unhappy = [];
+    if (!parsed.cup) {
+      parsed.cup = createCup(
+        parsed.seed,
+        TEAMS_BY_LEAGUE[parsed.leagueId] ?? [],
+        parsed.teamId,
+      );
+    }
+    if (parsed.pendingCup === undefined) parsed.pendingCup = false;
+
+    parsed.version = 19;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function persist(): void {
+  if (!state) return;
+  localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+}
+
+/* ------------------------------------------------------------------ */
+/* 积分榜 / 射手榜                                                      */
+/* ------------------------------------------------------------------ */
+
+function computeTable(results: MatchResult[], leagueId: string): TableRow[] {
+  const rows = new Map<string, TableRow>();
+  for (const entry of TEAMS_BY_LEAGUE[leagueId] ?? []) {
+    rows.set(entry.id, {
+      teamId: entry.id,
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      points: 0,
+    });
+  }
+  for (const match of results) {
+    const home = rows.get(match.homeId);
+    const away = rows.get(match.awayId);
+    if (!home || !away) continue;
+    home.played += 1;
+    away.played += 1;
+    home.goalsFor += match.homeGoals;
+    home.goalsAgainst += match.awayGoals;
+    away.goalsFor += match.awayGoals;
+    away.goalsAgainst += match.homeGoals;
+    if (match.homeGoals > match.awayGoals) {
+      home.won += 1;
+      home.points += 3;
+      away.lost += 1;
+    } else if (match.homeGoals < match.awayGoals) {
+      away.won += 1;
+      away.points += 3;
+      home.lost += 1;
+    } else {
+      home.drawn += 1;
+      away.drawn += 1;
+      home.points += 1;
+      away.points += 1;
+    }
+  }
+  return sortTable([...rows.values()]);
+}
+
+function sortedTable(results: MatchResult[], leagueId: string): TableRow[] {
+  const table = computeTable(results, leagueId);
+  // 赛季还没开打时，按俱乐部强度排，避免按队名 id 随机排列
+  if (results.length === 0) {
+    table.sort((a, b) => (teamById.get(b.teamId)?.strength ?? 0) - (teamById.get(a.teamId)?.strength ?? 0));
+  }
+  return table;
+}
+
+function computeScorers(results: MatchResult[]): [string, number][] {
+  const goals = new Map<string, number>();
+  for (const match of results) {
+    for (const scorer of match.scorers) {
+      goals.set(scorer.playerId, (goals.get(scorer.playerId) ?? 0) + 1);
+    }
+  }
+  return [...goals.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/* ------------------------------------------------------------------ */
+/* 选队                                                                */
+/* ------------------------------------------------------------------ */
+
+let setupLeague = 'laliga';
+
+/** 阵容页排序方式：位置 / 能力 / 身价 / 年龄 / 体能 */
+let squadSort: 'position' | 'overall' | 'value' | 'age' | 'condition' = 'position';
+
+function renderSetup(): void {
+  clear();
+
+  const existing = loadSave();
+
+  const hero = h('div', { class: 'hero' }, [
+    h('h1', { text: '五大联赛经理' }),
+    h('p', { text: '2026-27 赛季 · 5 大联赛 · 96 队' }),
+  ]);
+  app.append(hero);
+
+  if (existing) {
+    const team = teamById.get(existing.teamId);
+    if (team) {
+      const league = LEAGUE_BY_ID.get(existing.leagueId);
+      const total = scheduleOf(existing.leagueId).length;
+      app.append(
+        h('div', { class: 'card' }, [
+          h('div', { class: 'card-title', text: '发现存档' }),
+          h('div', { class: 'next-match' }, [
+            h('div', { class: 'fixture' }, [
+              badge(team),
+              h('div', {}, [
+                h('div', { text: `${team.name} · ${league?.short ?? ''}` }),
+                h('div', {
+                  class: 'muted small',
+                  text: `第 ${existing.season} 赛季 · 第 ${Math.min(existing.round + 1, total)} / ${total} 轮`,
+                }),
+              ]),
+            ]),
+            h('div', { style: { display: 'flex', gap: '8px' } }, [
+              h('button', {
+                class: 'btn btn-primary',
+                text: '继续游戏',
+                on: {
+                  click: () => {
+                    state = existing;
+                    renderHub('table');
+                  },
+                },
+              }),
+              h('button', {
+                class: 'btn btn-ghost',
+                text: '重新开始',
+                on: {
+                  click: () => {
+                    localStorage.removeItem(SAVE_KEY);
+                    state = null;
+                    renderSetup();
+                  },
+                },
+              }),
+            ]),
+          ]),
+        ]),
+      );
+    }
+  }
+
+  // Roguelike 入口
+  app.append(
+    h('div', { class: 'card' }, [
+      h('div', { class: 'card-title', text: 'Roguelike 狂飙' }),
+      h('div', {
+        class: 'muted small',
+        text: '10 场一局，赢一场三选一强化卡，卡片叠加。独立存档，不影响生涯模式。',
+      }),
+      h('div', { class: 'controls' }, [
+        h('button', {
+          class: 'btn btn-primary',
+          text: '开始 Roguelike',
+          on: {
+            click: () => {
+              rogueSetupLeague = 'laliga';
+              renderRogueSetup();
+            },
+          },
+        }),
+      ]),
+    ]),
+  );
+
+  // 情景挑战入口
+  app.append(
+    h('div', { class: 'card' }, [
+      h('div', { class: 'card-title', text: '情景挑战' }),
+      h('div', {
+        class: 'muted small',
+        text: '4 个残局：半场 0-2、10 人应战、最后 10 分钟、以弱抗强。按结果给 1–3 星。',
+      }),
+      h('div', { class: 'controls' }, [
+        h('button', {
+          class: 'btn btn-primary',
+          text: '开始挑战',
+          on: { click: () => renderScenarioList() },
+        }),
+      ]),
+    ]),
+  );
+
+  // 联赛切换
+  const leagueTabs = h('div', { class: 'tabs', style: { marginTop: '18px' } });
+  for (const league of LEAGUES) {
+    leagueTabs.append(
+      h('button', {
+        class: `tab${league.id === setupLeague ? ' active' : ''}`,
+        text: `${league.short} · ${(TEAMS_BY_LEAGUE[league.id] ?? []).length} 队`,
+        on: {
+          click: () => {
+            setupLeague = league.id;
+            renderSetup();
+          },
+        },
+      }),
+    );
+  }
+  app.append(leagueTabs);
+
+  const league = LEAGUE_BY_ID.get(setupLeague);
+  app.append(h('div', { class: 'card-title', text: `选择你的球队 · ${league?.name ?? ''}` }));
+
+  const grid = h('div', { class: 'team-grid' });
+  const sorted = [...(TEAMS_BY_LEAGUE[setupLeague] ?? [])].sort((a, b) => b.strength - a.strength);
+  for (const team of sorted) {
+    const card = h('div', { class: 'team-card' }, [
+      badge(team, 40),
+      h('div', {}, [
+        h('div', { class: 'name', text: team.name }),
+        h('div', { class: 'muted small', text: `${team.city} · ${team.stadium}` }),
+      ]),
+      h('div', { class: 'strength', text: `强度 ${team.strength}` }),
+    ]);
+    card.addEventListener('click', () => startNewGame(team.id));
+    grid.append(card);
+  }
+  app.append(grid);
+}
+
+function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'scorers' | 'tactics' = 'table'): void {
+  const team = teamById.get(teamId);
+  if (!team) return;
+
+  state = {
+    version: 7,
+    leagueId: team.leagueId,
+    teamId,
+    season: 1,
+    seed: Math.floor(Math.random() * 1_000_000_000),
+    round: 0,
+    results: [],
+    tactics: { ...DEFAULT_TACTICS },
+    lineup: null,
+    budget: startingBudget(team.strength),
+    wageBudget: 0,
+    negotiations: {},
+    plan: null,
+    missions: [],
+    cup: null,
+    pendingCup: false,
+    training: 'recovery',
+    condition: {},
+    playerEdits: {},
+    transfersOut: [],
+    transfersIn: [],
+    worldAdditions: {},
+    transferLog: [],
+    scoutMissions: [],
+    analysts: ['analyst-1'],
+    planHistory: [],
+    analystRep: {},
+    injuries: {},
+    injuryTypes: {},
+    matchLoad: {},
+    yellows: {},
+    suspensions: {},
+    morale: 60,
+    fans: 60,
+    pendingEvent: null,
+    sponsorDeal: null,
+    unhappy: [],
+  };
+  rebuildWorld();
+  state.wageBudget = Math.round((wageBill() + wageAllowance(team.strength)) * 10) / 10;
+  state.missions = generateMissions(
+    state.seed,
+    state.season,
+    team,
+    TEAMS_BY_LEAGUE[team.leagueId] ?? [],
+    scheduleOf(team.leagueId).length,
+  );
+  state.cup = createCup(state.seed, TEAMS_BY_LEAGUE[team.leagueId] ?? [], teamId);
+  persist();
+  renderHub(tab);
+}
+
+/** 董事会目标：按俱乐部强度给出一个赛季定位，给玩家一个“为什么踢”的理由。 */
+function objectiveFor(team: Team): string {
+  if (team.strength >= 86) return '董事会目标：夺冠';
+  if (team.strength >= 80) return '董事会目标：前四（欧冠资格）';
+  if (team.strength >= 74) return '董事会目标：争夺欧战席位';
+  if (team.strength >= 69) return '董事会目标：稳居中游';
+  return '董事会目标：保级';
+}
+
+/* ------------------------------------------------------------------ */
+/* Roguelike 模式                                                      */
+/* ------------------------------------------------------------------ */
+
+const ROGUE_KEY = 'laliga-manager-rogue-v1';
+const ROGUE_LENGTH = 10;
+
+interface RogueState {
+  version: number;
+  teamId: string;
+  seed: number;
+  stage: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  cards: string[];
+  results: { stage: number; opponentId: string; scored: number; conceded: number }[];
+}
+
+let rogue: RogueState | null = null;
+let rogueDraft: RogueCard[] = [];
+let rogueSetupLeague = 'laliga';
+let rogueLast: { opponent: string; scored: number; conceded: number; home: boolean } | null = null;
+
+function loadRogue(): RogueState | null {
+  try {
+    const raw = localStorage.getItem(ROGUE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RogueState;
+    if (!teamById.has(parsed.teamId) || parsed.stage >= ROGUE_LENGTH) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function persistRogue(): void {
+  if (rogue) localStorage.setItem(ROGUE_KEY, JSON.stringify(rogue));
+}
+
+function renderRogueSetup(): void {
+  clear();
+  app.append(
+    h('div', { class: 'hero' }, [
+      h('h1', { text: 'Roguelike 狂飙' }),
+      h('p', { text: '10 场一局 · 赢一场抽一张强化卡 · 卡片叠加' }),
+    ]),
+  );
+
+  const existing = loadRogue();
+  if (existing) {
+    const team = teamById.get(existing.teamId);
+    app.append(
+      h('div', { class: 'card' }, [
+        h('div', { class: 'card-title', text: '发现未完成的一局' }),
+        h('div', { class: 'muted', text: `${team?.name ?? ''} · 第 ${existing.stage + 1} / ${ROGUE_LENGTH} 场 · ${existing.wins} 胜` }),
+        h('div', { class: 'controls' }, [
+          h('button', {
+            class: 'btn btn-primary',
+            text: '继续',
+            on: {
+              click: () => {
+                rogue = existing;
+                rogueDraft = [];
+                renderRogueRun();
+              },
+            },
+          }),
+          h('button', {
+            class: 'btn',
+            text: '放弃重开',
+            on: {
+              click: () => {
+                localStorage.removeItem(ROGUE_KEY);
+                renderRogueSetup();
+              },
+            },
+          }),
+        ]),
+      ]),
+    );
+  }
+
+  const leagueTabs = h('div', { class: 'tabs', style: { marginTop: '18px' } });
+  for (const league of LEAGUES) {
+    leagueTabs.append(
+      h('button', {
+        class: `tab${league.id === rogueSetupLeague ? ' active' : ''}`,
+        text: league.short,
+        on: {
+          click: () => {
+            rogueSetupLeague = league.id;
+            renderRogueSetup();
+          },
+        },
+      }),
+    );
+  }
+  app.append(leagueTabs);
+
+  const grid = h('div', { class: 'team-grid' });
+  for (const team of [...(TEAMS_BY_LEAGUE[rogueSetupLeague] ?? [])].sort((a, b) => b.strength - a.strength)) {
+    const card = h('div', { class: 'team-card' }, [
+      badge(team, 40),
+      h('div', {}, [
+        h('div', { class: 'name', text: team.name }),
+        h('div', { class: 'muted small', text: `强度 ${team.strength}` }),
+      ]),
+    ]);
+    card.addEventListener('click', () => startRogue(team.id));
+    grid.append(card);
+  }
+  app.append(grid);
+
+  app.append(
+    h('div', { class: 'controls' }, [
+      h('button', { class: 'btn', text: '返回生涯模式', on: { click: () => { rogue = null; renderSetup(); } } }),
+    ]),
+  );
+}
+
+function startRogue(teamId: string): void {
+  rogue = {
+    version: 1,
+    teamId,
+    seed: Math.floor(Math.random() * 1_000_000_000),
+    stage: 0,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    cards: [],
+    results: [],
+  };
+  rogueDraft = [];
+  rogueLast = null;
+  persistRogue();
+  renderRogueRun();
+}
+
+function playRogueMatch(): void {
+  if (!rogue) return;
+  const team = teamById.get(rogue.teamId);
+  if (!team) return;
+  const leagueTeams = TEAMS_BY_LEAGUE[team.leagueId] ?? [];
+  const opponent = opponentFor(rogue.stage, rogue.seed, leagueTeams, team.id);
+  const opponentTeam = teamById.get(opponent.teamId);
+  if (!opponentTeam) return;
+
+  const userIsHome = opponent.home;
+  const homeId = userIsHome ? team.id : opponentTeam.id;
+  const awayId = userIsHome ? opponentTeam.id : team.id;
+  const boosts = aggregateBoosts(rogue.cards);
+  const rand = seededRandom(`rogue-match:${rogue.seed}:${rogue.stage}`);
+
+  const detail = simulateDetailedMatch(
+    {
+      teamId: homeId,
+      teamName: teamById.get(homeId)?.name ?? homeId,
+      players: squadById.get(homeId) ?? [],
+      boosts: userIsHome ? boosts : undefined,
+    },
+    {
+      teamId: awayId,
+      teamName: teamById.get(awayId)?.name ?? awayId,
+      players: squadById.get(awayId) ?? [],
+      boosts: userIsHome ? undefined : boosts,
+    },
+    rand,
+    false,
+  );
+
+  const scored = userIsHome ? detail.homeGoals : detail.awayGoals;
+  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
+  rogue.results.push({ stage: rogue.stage, opponentId: opponentTeam.id, scored, conceded });
+  rogueLast = { opponent: opponentTeam.short, scored, conceded, home: userIsHome };
+
+  if (scored > conceded) {
+    rogue.wins += 1;
+    rogueDraft = draftCards(seededRandom(`rogue-draft:${rogue.seed}:${rogue.stage}`), rogue.cards);
+  } else if (scored === conceded) {
+    rogue.draws += 1;
+  } else {
+    rogue.losses += 1;
+  }
+
+  rogue.stage += 1;
+  persistRogue();
+  renderRogueRun();
+}
+
+function renderRogueRun(): void {
+  if (!rogue) {
+    renderRogueSetup();
+    return;
+  }
+  clear();
+
+  const team = teamById.get(rogue.teamId);
+  if (!team) {
+    renderRogueSetup();
+    return;
+  }
+
+  app.append(
+    h('div', { class: 'topbar' }, [
+      badge(team, 40),
+      h('div', {}, [
+        h('div', { class: 'title', text: team.name }),
+        h('div', {
+          class: 'muted small',
+          text: `Roguelike · 第 ${Math.min(rogue.stage + 1, ROGUE_LENGTH)} / ${ROGUE_LENGTH} 场 · ${rogue.wins} 胜 ${rogue.draws} 平 ${rogue.losses} 负`,
+        }),
+      ]),
+      h('div', { class: 'spacer' }),
+      h('button', {
+        class: 'btn btn-ghost btn-sm',
+        text: '退出',
+        on: {
+          click: () => {
+            rogue = null;
+            renderSetup();
+          },
+        },
+      }),
+    ]),
+  );
+
+  if (rogue.stage >= ROGUE_LENGTH) {
+    app.append(
+      h('div', { class: 'final-banner' }, [
+        h('div', { class: 'muted', text: '这一局结束' }),
+        h('div', { class: 'big', text: `${rogue.wins} 胜 ${rogue.draws} 平 ${rogue.losses} 负` }),
+        h('div', { class: 'muted', text: `拿到 ${rogue.cards.length} 张强化卡` }),
+      ]),
+    );
+    app.append(
+      h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+        h('button', { class: 'btn btn-primary', text: '再来一局', on: { click: () => renderRogueSetup() } }),
+        h('button', { class: 'btn', text: '返回生涯模式', on: { click: () => { rogue = null; renderSetup(); } } }),
+      ]),
+    );
+    return;
+  }
+
+  // 已获得的卡
+  const cardBox = h('div', { class: 'card' }, [h('div', { class: 'card-title', text: `强化卡（${rogue.cards.length}）` })]);
+  if (rogue.cards.length === 0) {
+    cardBox.append(h('div', { class: 'muted small', text: '还没有卡片，赢下比赛就能抽。' }));
+  } else {
+    const row = h('div', { class: 'segmented', style: { flexWrap: 'wrap' } });
+    for (const id of rogue.cards) {
+      const card = ROGUE_CARDS.find((item) => item.id === id);
+      row.append(h('span', { class: 'rogue-card-tag', text: `${card?.name ?? id}` }));
+    }
+    cardBox.append(row);
+  }
+  app.append(cardBox);
+
+  if (rogueLast) {
+    app.append(
+      h('div', { class: 'muted small', style: { marginTop: '10px' } }, [
+        h('span', {
+          text: `上一场：${rogueLast.home ? '主场' : '客场'} vs ${rogueLast.opponent}，${rogueLast.scored} - ${rogueLast.conceded}`,
+        }),
+      ]),
+    );
+  }
+
+  if (rogueDraft.length > 0) {
+    const draftBox = h('div', { class: 'card decision-card' }, [
+      h('div', { class: 'card-title', text: '赢球奖励：三选一' }),
+    ]);
+    for (const card of rogueDraft) {
+      draftBox.append(
+        h('button', {
+          class: 'btn decision-btn',
+          text: `${card.name}　${card.description}`,
+          on: {
+            click: () => {
+              if (!rogue) return;
+              rogue.cards.push(card.id);
+              rogueDraft = [];
+              persistRogue();
+              renderRogueRun();
+            },
+          },
+        }),
+      );
+    }
+    app.append(draftBox);
+    return;
+  }
+
+  const leagueTeams = TEAMS_BY_LEAGUE[team.leagueId] ?? [];
+  const opponent = opponentFor(rogue.stage, rogue.seed, leagueTeams, team.id);
+  const opponentTeam = teamById.get(opponent.teamId);
+
+  app.append(
+    h('div', { class: 'card' }, [
+      h('div', { class: 'card-title', text: `第 ${rogue.stage + 1} 场 · ${opponent.home ? '主场' : '客场'}` }),
+      h('div', { class: 'next-match' }, [
+        h('div', { class: 'fixture' }, [
+          badge(opponentTeam ?? team, 44),
+          h('div', {}, [
+            h('div', { text: `${opponent.home ? team.name : opponentTeam?.name} vs ${opponent.home ? opponentTeam?.name : team.name}` }),
+            h('div', { class: 'muted small', text: `对手强度 ${opponentTeam?.strength ?? '—'}` }),
+          ]),
+        ]),
+        h('button', { class: 'btn btn-primary', text: '开打', on: { click: () => playRogueMatch() } }),
+      ]),
+    ]),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 主页                                                                */
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* 情景挑战                                                            */
+/* ------------------------------------------------------------------ */
+
+const SCENARIO_KEY = 'laliga-manager-scenarios-v1';
+
+function loadScenarioStars(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(SCENARIO_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveScenarioStars(stars: Record<string, number>): void {
+  localStorage.setItem(SCENARIO_KEY, JSON.stringify(stars));
+}
+
+function renderScenarioList(): void {
+  clear();
+  app.append(
+    h('div', { class: 'hero' }, [
+      h('h1', { text: '情景挑战' }),
+      h('p', { text: '截取真实残局，看你剩下这点时间能翻出什么' }),
+    ]),
+  );
+
+  const stars = loadScenarioStars();
+  const grid = h('div', { class: 'scenario-grid' });
+
+  for (const scenario of SCENARIOS) {
+    const card = h('div', { class: 'card scenario-card' }, [
+      h('div', { class: 'card-title', text: scenario.name }),
+      h('div', { class: 'muted', text: scenario.description }),
+      h('div', { class: 'scenario-meta' }, [
+        h('span', { class: 'muted small', text: `目标：${scenario.objectiveText}` }),
+        h('span', { class: 'stars', text: starsText(stars[scenario.id] ?? 0) }),
+      ]),
+      h('button', {
+        class: 'btn btn-primary',
+        text: '开始挑战',
+        on: { click: () => playScenario(scenario.id) },
+      }),
+    ]);
+    grid.append(card);
+  }
+  app.append(grid);
+
+  app.append(
+    h('div', { class: 'controls' }, [
+      h('button', { class: 'btn', text: '返回', on: { click: () => renderSetup() } }),
+    ]),
+  );
+}
+
+function playScenario(id: string): void {
+  const scenario = SCENARIOS.find((item) => item.id === id);
+  if (!scenario) return;
+  if (squadById.size === 0) rebuildWorld();
+
+  const homeTeamId = scenario.home ? scenario.teamId : scenario.opponentId;
+  const awayTeamId = scenario.home ? scenario.opponentId : scenario.teamId;
+  const rand = seededRandom(`scenario:${scenario.id}:${Date.now() % 1000000}`);
+
+  const engine = createMatch(
+    {
+      teamId: homeTeamId,
+      teamName: teamById.get(homeTeamId)?.name ?? homeTeamId,
+      players: squadById.get(homeTeamId) ?? [],
+    },
+    {
+      teamId: awayTeamId,
+      teamName: teamById.get(awayTeamId)?.name ?? awayTeamId,
+      players: squadById.get(awayTeamId) ?? [],
+    },
+    rand,
+    true,
+    undefined,
+    0,
+    {
+      minute: scenario.minute,
+      homeGoals: scenario.homeGoals,
+      awayGoals: scenario.awayGoals,
+      sentOffTeamId: scenario.sentOffTeamId,
+    },
+  );
+
+  playMinutes(engine, engine.lastMinute);
+  const detail = finishMatch(engine);
+
+  const userIsHome = scenario.home;
+  const scored = userIsHome ? detail.homeGoals : detail.awayGoals;
+  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
+  const stars = gradeScenario(scenario, scored, conceded);
+
+  const stored = loadScenarioStars();
+  stored[scenario.id] = Math.max(stored[scenario.id] ?? 0, stars);
+  saveScenarioStars(stored);
+
+  renderScenarioResult(scenario, detail, stars, stored[scenario.id]);
+}
+
+function renderScenarioResult(
+  scenario: Scenario,
+  detail: DetailedMatch,
+  stars: number,
+  best: number,
+): void {
+  clear();
+  const homeName = teamById.get(detail.homeId)?.name ?? detail.homeId;
+  const awayName = teamById.get(detail.awayId)?.name ?? detail.awayId;
+
+  app.append(
+    h('div', { class: 'final-banner' }, [
+      h('div', { class: 'muted', text: scenario.name }),
+      h('div', { class: 'big', text: `${homeName} ${detail.homeGoals} - ${detail.awayGoals} ${awayName}` }),
+      h('div', { class: 'stars', text: starsText(stars) }),
+      h('div', { class: 'muted', text: `目标：${scenario.objectiveText} · 最佳成绩 ${starsText(best)}` }),
+    ]),
+  );
+
+  const goalEvents = detail.events.filter((event) => event.type === 'goal' && event.text);
+  if (goalEvents.length > 0) {
+    const list = h('div', { class: 'card' }, [h('div', { class: 'card-title', text: '进球' })]);
+    for (const event of goalEvents) {
+      list.append(
+        h('div', { class: 'event goal' }, [
+          h('div', { class: 'min', text: `${event.minute}'` }),
+          h('div', { text: event.text }),
+        ]),
+      );
+    }
+    app.append(list);
+  }
+
+  app.append(
+    h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+      h('button', { class: 'btn btn-primary', text: '再试一次', on: { click: () => playScenario(scenario.id) } }),
+      h('button', { class: 'btn', text: '返回列表', on: { click: () => renderScenarioList() } }),
+    ]),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 国内杯赛                                                            */
+/* ------------------------------------------------------------------ */
+
+function simulateCupFixture(match: CupMatch, detailed: boolean): { homeGoals: number; awayGoals: number } {
+  if (!state) return { homeGoals: 0, awayGoals: 0 };
+  const home = teamById.get(match.homeId);
+  const away = teamById.get(match.awayId);
+  const stage = state.cup?.stage ?? 0;
+  const rand = seededRandom(`cup:${state.seed}:${state.season}:${stage}:${match.homeId}:${match.awayId}`);
+  const detail = simulateDetailedMatch(
+    {
+      teamId: match.homeId,
+      teamName: home?.name ?? match.homeId,
+      players: matchPlayers(match.homeId),
+    },
+    {
+      teamId: match.awayId,
+      teamName: away?.name ?? match.awayId,
+      players: matchPlayers(match.awayId),
+    },
+    rand,
+    detailed,
+  );
+  return { homeGoals: detail.homeGoals, awayGoals: detail.awayGoals };
+}
+
+/** 推进杯赛：到了检查点就结算。auto=true 时连玩家的比赛也自动模拟 */
+function advanceCup(auto: boolean): void {
+  if (!state?.cup) return;
+  const cup = state.cup;
+
+  while (cup.stage < 4 && state.round >= CUP_CHECKPOINTS[cup.stage]) {
+    const mine = userCupMatch(cup, state.teamId);
+    if (!auto && cup.userAlive && mine) {
+      state.pendingCup = true;
+      return;
+    }
+    const rand = seededRandom(`cup-stage:${state.seed}:${state.season}:${cup.stage}`);
+    simulateCupStage(cup, (match) => simulateCupFixture(match, false), rand, state.teamId);
+    state.pendingCup = false;
+    if (!auto) return;
+  }
+}
+
+function playCupMatch(): void {
+  if (!state?.cup) return;
+  const cup = state.cup;
+  const match = userCupMatch(cup, state.teamId);
+  if (!match) return;
+
+  const roundName = cupRoundName(cup.stage);
+  const rand = seededRandom(`cup-user:${state.seed}:${state.season}:${cup.stage}`);
+  const home = teamById.get(match.homeId);
+  const away = teamById.get(match.awayId);
+  const detail = simulateDetailedMatch(
+    {
+      teamId: match.homeId,
+      teamName: home?.name ?? match.homeId,
+      players: matchPlayers(match.homeId),
+    },
+    {
+      teamId: match.awayId,
+      teamName: away?.name ?? match.awayId,
+      players: matchPlayers(match.awayId),
+    },
+    rand,
+    true,
+  );
+
+  match.homeGoals = detail.homeGoals;
+  match.awayGoals = detail.awayGoals;
+
+  const stageRand = seededRandom(`cup-stage:${state.seed}:${state.season}:${cup.stage}`);
+  simulateCupStage(cup, (other) => simulateCupFixture(other, false), stageRand, state.teamId);
+  state.pendingCup = false;
+  persist();
+  renderCupResult(detail, match, roundName);
+}
+
+function renderCupResult(detail: DetailedMatch, match: CupMatch, roundName: string): void {
+  clear();
+  if (!state) return;
+  const advanced =
+    (match.homeId === state.teamId && (match.homeGoals ?? 0) >= (match.awayGoals ?? 0)) ||
+    (match.awayId === state.teamId && (match.awayGoals ?? 0) >= (match.homeGoals ?? 0));
+
+  app.append(
+    h('div', { class: 'final-banner' }, [
+      h('div', { class: 'muted', text: `杯赛 · ${roundName}` }),
+      h('div', {
+        class: 'big',
+        text: `${teamName(match.homeId)} ${match.homeGoals} - ${match.awayGoals} ${teamName(match.awayId)}`,
+      }),
+      h('div', {
+        class: advanced ? 'mission-pass' : 'mission-fail',
+        text: advanced ? '晋级' : '出局',
+      }),
+    ]),
+  );
+
+  const goals = detail.events.filter((event) => event.type === 'goal' && event.text);
+  if (goals.length > 0) {
+    const list = h('div', { class: 'card' }, [h('div', { class: 'card-title', text: '进球' })]);
+    for (const event of goals) {
+      list.append(
+        h('div', { class: 'event goal' }, [
+          h('div', { class: 'min', text: `${event.minute}'` }),
+          h('div', { text: event.text }),
+        ]),
+      );
+    }
+    app.append(list);
+  }
+
+  app.append(
+    h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+      h('button', { class: 'btn btn-primary', text: '继续', on: { click: () => renderHub('cup') } }),
+    ]),
+  );
+}
+
+function renderCupTab(panel: HTMLElement): void {
+  if (!state?.cup) {
+    panel.append(h('div', { class: 'muted', text: '本赛季没有杯赛。' }));
+    return;
+  }
+  const cup = state.cup;
+
+  panel.append(h('div', { class: 'card-title', text: '国内杯赛 · 16 队单场淘汰' }));
+
+  if (cup.stage >= 4) {
+    panel.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { class: 'muted', text: '冠军' }),
+        h('span', { text: teamName(cup.champion ?? '') }),
+      ]),
+    );
+  } else {
+    panel.append(
+      h('div', {
+        class: 'muted small',
+        text: `当前：${cupRoundName(cup.stage)}${cup.userAlive ? '' : '（你已出局）'}`,
+      }),
+    );
+  }
+
+  for (let stage = 0; stage < Math.min(cup.rounds.length, 4); stage++) {
+    const match = cup.rounds[stage].find(
+      (item) => item.homeId === state!.teamId || item.awayId === state!.teamId,
+    );
+    if (!match) continue;
+    const text =
+      match.homeGoals !== undefined
+        ? `${teamName(match.homeId)} ${match.homeGoals} - ${match.awayGoals} ${teamName(match.awayId)}`
+        : `${teamName(match.homeId)} vs ${teamName(match.awayId)}（未赛）`;
+    panel.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { class: 'muted', text: cupRoundName(stage) }),
+        h('span', { text }),
+      ]),
+    );
+  }
+
+  if (cup.stage < 4 && cup.userAlive && !state.pendingCup) {
+    panel.append(
+      h('div', {
+        class: 'muted small',
+        text: `下一轮在联赛第 ${CUP_CHECKPOINTS[cup.stage]} 轮之后。`,
+      }),
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 俱乐部事件（连胜 / 连败触发）                                        */
+/* ------------------------------------------------------------------ */
+
+function userStreak(): { type: 'win' | 'draw' | 'loss' | null; count: number } {
+  if (!state) return { type: null, count: 0 };
+  const mine = state.results.filter(
+    (match) => match.homeId === state!.teamId || match.awayId === state!.teamId,
+  );
+
+  let type: 'win' | 'draw' | 'loss' | null = null;
+  let count = 0;
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const match = mine[i];
+    const isHome = match.homeId === state.teamId;
+    const scored = isHome ? match.homeGoals : match.awayGoals;
+    const conceded = isHome ? match.awayGoals : match.homeGoals;
+    const outcome: 'win' | 'draw' | 'loss' =
+      scored > conceded ? 'win' : scored === conceded ? 'draw' : 'loss';
+    if (type === null) {
+      type = outcome;
+      count = 1;
+    } else if (outcome === type) {
+      count += 1;
+    } else {
+      break;
+    }
+  }
+  return { type, count };
+}
+
+function maybeTriggerEvent(): void {
+  if (!state || state.pendingEvent) return;
+  const streak = userStreak();
+  const team = teamById.get(state.teamId);
+  const event = eventForStreak(
+    streak.type,
+    streak.count,
+    state.seed + state.season,
+    state.round,
+    team?.strength ?? 70,
+    Boolean(state.sponsorDeal),
+  );
+  if (event) {
+    state.pendingEvent = event;
+    persist();
+    return;
+  }
+
+  // 每 5 轮一次更衣室事件
+  if (state.round > 0 && state.round % 5 === 0) {
+    const rand = seededRandom(`locker:${state.seed}:${state.season}:${state.round}`);
+    if (rand() < 0.7) {
+      const squad = squadById.get(state.teamId) ?? [];
+      const notable = squad.filter((player) => player.overall >= 70);
+      const pool = notable.length > 0 ? notable : squad;
+      if (pool.length > 0) {
+        const player = pool[Math.floor(rand() * pool.length)];
+        state.pendingEvent = lockerEvent(
+          state.round,
+          player.id,
+          player.name,
+          Math.floor(rand() * 1000),
+        );
+        persist();
+      }
+    }
+  }
+}
+
+function applyEvent(option: EventOption): void {
+  if (!state) return;
+  const effect = option.effect;
+  if (effect.fans) state.fans = Math.max(0, Math.min(100, state.fans + effect.fans));
+  if (effect.morale) state.morale = Math.max(0, Math.min(100, state.morale + effect.morale));
+  if (effect.budget) state.budget = Math.round((state.budget + effect.budget) * 10) / 10;
+  if (effect.wage) state.wageBudget = Math.round((state.wageBudget + effect.wage) * 10) / 10;
+  if (effect.unhappy && !state.unhappy.includes(effect.unhappy)) state.unhappy.push(effect.unhappy);
+  if (option.clause) state.sponsorDeal = option.clause;
+  state.pendingEvent = null;
+  persist();
+  toast(`已处理：${option.label}`);
+  renderHub('table');
+}
+
+function renderEventCard(): void {
+  if (!state?.pendingEvent) return;
+  const event = state.pendingEvent;
+  const card = h('div', { class: 'card decision-card', style: { marginTop: '14px' } }, [
+    h('div', { class: 'card-title', text: event.title }),
+    h('div', { class: 'muted', text: event.text }),
+  ]);
+
+  for (const option of event.options) {
+    card.append(
+      h('button', {
+        class: 'btn decision-btn',
+        text: `${option.label}　${option.detail}`,
+        on: { click: () => applyEvent(option) },
+      }),
+    );
+  }
+  app.append(card);
+}
+
+function renderHub(
+  tab:
+    | 'table'
+    | 'mission'
+    | 'cup'
+    | 'schedule'
+    | 'fixtures'
+    | 'squad'
+    | 'lineup'
+    | 'prep'
+    | 'tactics'
+    | 'training'
+    | 'transfers'
+    | 'scorers',
+): void {
+  clear();
+  if (!state) {
+    renderSetup();
+    return;
+  }
+
+  const team = teamById.get(state.teamId);
+  if (!team) {
+    renderSetup();
+    return;
+  }
+
+  const table = sortedTable(state.results, state.leagueId);
+  const leagueSchedule = scheduleOf(state.leagueId);
+  const totalRounds = leagueSchedule.length;
+  const leagueInfo = LEAGUE_BY_ID.get(state.leagueId);
+  const myRow = table.find((row) => row.teamId === state!.teamId);
+  const myPosition = table.findIndex((row) => row.teamId === state!.teamId) + 1;
+
+  // 顶栏
+  app.append(
+    h('div', { class: 'topbar' }, [
+      badge(team, 40),
+      h('div', {}, [
+        h('div', { class: 'title', text: team.name }),
+        h('div', {
+          class: 'muted small',
+          text: `${leagueInfo?.short ?? ''} · 第 ${state.season} 赛季 · 第 ${Math.min(state.round + 1, totalRounds)} / ${totalRounds} 轮`,
+        }),
+      ]),
+      h('div', { class: 'spacer' }),
+      h('div', { class: 'small muted', text: objectiveFor(team) }),
+      h('div', { class: 'small muted', text: `预算 ${formatMoney(state.budget)}` }),
+      h('div', { class: 'small muted', text: `工资 ${formatMoney(wageBill())}/${formatMoney(wageBudget())}` }),
+      h('div', { class: 'small muted', text: `士气 ${state.morale}` }),
+      h('div', { class: 'small muted', text: `球迷 ${state.fans}` }),
+      h('div', { class: 'small muted', text: `排名 ${myPosition || '—'} · ${myRow?.points ?? 0} 分` }),
+      h('button', {
+        class: 'btn btn-ghost btn-sm',
+        text: '重新开始',
+        on: {
+          click: () => {
+            if (!confirm('确定要放弃当前赛季吗？')) return;
+            localStorage.removeItem(SAVE_KEY);
+            state = null;
+            renderSetup();
+          },
+        },
+      }),
+    ]),
+  );
+
+  if (state.round >= totalRounds) {
+    renderSeasonEnd(table);
+    return;
+  }
+
+  if (state.pendingEvent) renderEventCard();
+
+  if (state.pendingCup && state.cup && state.cup.stage < 4) {
+    const opponentId = cupOpponent(state.cup, state.teamId);
+    const opponent = opponentId ? teamById.get(opponentId) : undefined;
+    app.append(
+      h('div', { class: 'card decision-card' }, [
+        h('div', { class: 'card-title', text: `杯赛 · ${cupRoundName(state.cup.stage)}` }),
+        h('div', { class: 'next-match' }, [
+          h('div', { class: 'fixture' }, [
+            badge(opponent ?? team, 44),
+            h('div', {}, [
+              h('div', { text: `${team.name} vs ${opponent?.name ?? ''}` }),
+              h('div', { class: 'muted small', text: '单场淘汰，平局点球决胜' }),
+            ]),
+          ]),
+          h('button', {
+            class: 'btn btn-primary',
+            text: '打杯赛',
+            on: { click: () => playCupMatch() },
+          }),
+        ]),
+      ]),
+    );
+  }
+
+  // 下一场
+  const fixture = leagueSchedule[state.round].find(
+    (pair) => pair[0] === state!.teamId || pair[1] === state!.teamId,
+  );
+  if (fixture) {
+    const isHome = fixture[0] === state.teamId;
+    const opponentId = isHome ? fixture[1] : fixture[0];
+    const opponent = teamById.get(opponentId);
+    app.append(
+      h('div', { class: 'card' }, [
+        h('div', { class: 'card-title', text: `第 ${state.round + 1} 轮` }),
+        h('div', { class: 'next-match' }, [
+          h('div', { class: 'fixture' }, [
+            isHome ? badge(team, 44) : badge(opponent as Team, 44),
+            h('div', {}, [
+              h('div', {
+                text: `${isHome ? team.name : (opponent?.name ?? '')} vs ${isHome ? (opponent?.name ?? '') : team.name}`,
+              }),
+              h('div', { class: 'muted small', text: isHome ? '主场' : '客场' }),
+            ]),
+          ]),
+          h('button', {
+            class: 'btn btn-primary',
+            text: '开始比赛',
+            on: { click: () => startMatch(fixture[0], fixture[1]) },
+          }),
+        ]),
+      ]),
+    );
+  }
+
+  // 标签页
+  const tabs: { key: typeof tab; label: string }[] = [
+    { key: 'table', label: '积分榜' },
+    { key: 'mission', label: '任务' },
+    { key: 'cup', label: '杯赛' },
+    { key: 'schedule', label: '日程' },
+    { key: 'fixtures', label: '赛程' },
+    { key: 'squad', label: '阵容' },
+    { key: 'lineup', label: '首发' },
+    { key: 'prep', label: '备战' },
+    { key: 'tactics', label: '战术' },
+    { key: 'training', label: '训练' },
+    { key: 'transfers', label: '转会' },
+    { key: 'scorers', label: '射手榜' },
+  ];
+  const tabBar = h('div', { class: 'tabs' });
+  for (const item of tabs) {
+    tabBar.append(
+      h('button', {
+        class: `tab${item.key === tab ? ' active' : ''}`,
+        text: item.label,
+        on: { click: () => renderHub(item.key) },
+      }),
+    );
+  }
+  app.append(tabBar);
+
+  const panel = h('div', { class: 'card' });
+  app.append(panel);
+
+  if (params.get('debug') === '1') {
+    app.append(
+      h('pre', {
+        class: 'small',
+        text: JSON.stringify(
+          {
+            round: state.round,
+            morale: state.morale,
+            injuries: state.injuries,
+            suspensions: state.suspensions,
+            yellows: state.yellows,
+          },
+          null,
+          1,
+        ),
+      }),
+    );
+  }
+
+  if (tab === 'table') renderTableTab(panel, table);
+  else if (tab === 'mission') renderMissionTab(panel, team);
+  else if (tab === 'cup') renderCupTab(panel);
+  else if (tab === 'schedule') renderScheduleTab(panel);
+  else if (tab === 'fixtures') renderFixturesTab(panel);
+  else if (tab === 'squad') renderSquadTab(panel, team);
+  else if (tab === 'lineup') renderLineupTab(panel, team);
+  else if (tab === 'prep') renderPrepTab(panel);
+  else if (tab === 'tactics') renderTacticsTab(panel, team);
+  else if (tab === 'training') renderTrainingTab(panel, team);
+  else if (tab === 'transfers') renderTransfersTab(panel);
+  else renderScorersTab(panel);
+}
+
+function renderTableTab(panel: HTMLElement, table: TableRow[]): void {
+  const wrap = h('div', { class: 'table-wrap' });
+  const tbody = h('tbody');
+
+  table.forEach((row, index) => {
+    const team = teamById.get(row.teamId);
+    const zone = index < 4 ? 'zone-ucl' : index < 6 ? 'zone-uel' : index >= 17 ? 'zone-rel' : '';
+    const me = row.teamId === state?.teamId ? ' me' : '';
+    const tr = h('tr', { class: `${zone}${me}`.trim() });
+    tr.append(
+      h('td', { text: String(index + 1) }),
+      h('td', { text: team?.name ?? row.teamId }),
+      h('td', { text: String(row.played) }),
+      h('td', { text: String(row.won) }),
+      h('td', { text: String(row.drawn) }),
+      h('td', { text: String(row.lost) }),
+      h('td', { text: String(row.goalsFor) }),
+      h('td', { text: String(row.goalsAgainst) }),
+      h('td', { text: row.goalsFor - row.goalsAgainst > 0 ? `+${row.goalsFor - row.goalsAgainst}` : String(row.goalsFor - row.goalsAgainst) }),
+      h('td', { text: String(row.points), style: { fontWeight: '700' } }),
+    );
+    tbody.append(tr);
+  });
+
+  wrap.append(
+    h('table', {}, [
+      h('thead', {}, [
+        h('tr', {}, [
+          h('th', { text: '#' }),
+          h('th', { text: '球队' }),
+          h('th', { text: '场' }),
+          h('th', { text: '胜' }),
+          h('th', { text: '平' }),
+          h('th', { text: '负' }),
+          h('th', { text: '进' }),
+          h('th', { text: '失' }),
+          h('th', { text: '净' }),
+          h('th', { text: '分' }),
+        ]),
+      ]),
+      tbody,
+    ]),
+  );
+  panel.append(wrap);
+  panel.append(
+    h('div', { class: 'legend' }, [
+      h('span', {}, [h('i', { style: { background: '#3b82f6' } }), '欧冠区']),
+      h('span', {}, [h('i', { style: { background: '#f59e0b' } }), '欧联区']),
+      h('span', {}, [h('i', { style: { background: '#ef4444' } }), '降级区']),
+    ]),
+  );
+}
+
+function renderFixturesTab(panel: HTMLElement): void {
+  if (!state) return;
+  const list = h('div', { class: 'fixtures' });
+
+  scheduleOf(state.leagueId).forEach((round, index) => {
+    const fixture = round.find((pair) => pair[0] === state!.teamId || pair[1] === state!.teamId);
+    if (!fixture) return;
+    const result = state.results.find(
+      (match) => match.homeId === fixture[0] && match.awayId === fixture[1],
+    );
+    const row = h('div', { class: 'fixture-row' });
+    row.append(
+      h('div', { class: 'round', text: `${index + 1} 轮` }),
+      h('div', { class: 'home', text: teamName(fixture[0]) }),
+      h('div', {
+        class: `score${result ? '' : ' pending'}`,
+        text: result ? `${result.homeGoals} - ${result.awayGoals}` : '未赛',
+      }),
+      h('div', { text: teamName(fixture[1]) }),
+    );
+    list.append(row);
+  });
+
+  panel.append(list);
+}
+
+function renderSquadTab(panel: HTMLElement, team: Team): void {
+  if (!state) return;
+  const players = [...(squadById.get(team.id) ?? [])];
+
+  // 医疗室：伤停名单 + 高风险名单
+  const injured = players.filter((player) => (state!.injuries[player.id] ?? 0) > 0);
+  const atRisk = players.filter(
+    (player) =>
+      (state!.injuries[player.id] ?? 0) === 0 &&
+      ((state!.matchLoad[player.id] ?? 0) >= 3 || (state!.condition[player.id] ?? 100) < 50),
+  );
+
+  const medical = h('div', { class: 'medical-card' }, [
+    h('div', { class: 'medical-head' }, [
+      h('div', { class: 'medical-title', text: '医疗室' }),
+      h('span', { class: 'medical-count', text: `${injured.length} 人伤停` }),
+    ]),
+  ]);
+
+  if (injured.length === 0) {
+    medical.append(h('div', { class: 'muted small', text: '全员健康。' }));
+  } else {
+    for (const player of injured) {
+      const weeks = state.injuries[player.id] ?? 0;
+      medical.append(
+        h('div', { class: 'medical-row' }, [
+          h('span', { class: 'medical-name', text: player.name }),
+          h('span', { class: 'injury-tag', text: injuryLabel(state.injuryTypes[player.id]) }),
+          h('span', { class: 'medical-weeks', text: `${weeks} 周` }),
+        ]),
+      );
+    }
+  }
+
+  if (atRisk.length > 0) {
+    medical.append(
+      h('div', {
+        class: 'medical-warn',
+        text: `高风险：${atRisk
+          .slice(0, 5)
+          .map((player) => player.name)
+          .join('、')}${atRisk.length > 5 ? ' 等' : ''}（连续首发或体能偏低，建议轮换）`,
+      }),
+    );
+  }
+
+  panel.append(medical);
+
+  // 排序切换
+  const sortOptions: { id: typeof squadSort; label: string }[] = [
+    { id: 'position', label: '位置' },
+    { id: 'overall', label: '能力' },
+    { id: 'value', label: '身价' },
+    { id: 'age', label: '年龄' },
+    { id: 'condition', label: '体能' },
+  ];
+  const sortBar = h('div', { class: 'sort-bar' }, [h('span', { class: 'sort-label', text: '排序' })]);
+  for (const option of sortOptions) {
+    sortBar.append(
+      h('button', {
+        class: `sort-btn${squadSort === option.id ? ' active' : ''}`,
+        text: option.label,
+        on: {
+          click: () => {
+            squadSort = option.id;
+            renderHub('squad');
+          },
+        },
+      }),
+    );
+  }
+  panel.append(sortBar);
+
+  const conditionOf = (player: Player): number => state!.condition[player.id] ?? 100;
+
+  // 表头随排序方式变化
+  const headerLabels =
+    squadSort === 'value'
+      ? ['位置', '球员', '年龄', '能力', '身价']
+      : squadSort === 'condition'
+        ? ['位置', '球员', '体能', '能力', '特点']
+        : ['位置', '球员', '年龄', '能力', '特点'];
+  panel.append(h('div', { class: 'squad-header' }, headerLabels.map((text) => h('span', { text }))));
+
+  const renderRow = (player: Player): HTMLElement => {
+    const top = ATTRIBUTE_KEYS.map((key) => ({ key, value: player.attributes[key] }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 2)
+      .map((entry) => `${ATTRIBUTE_LABELS[entry.key]} ${entry.value}`)
+      .join(' · ');
+
+    const injury = state!.injuries[player.id] ?? 0;
+    const suspension = state!.suspensions[player.id] ?? 0;
+    const load = state!.matchLoad[player.id] ?? 0;
+
+    const tags: HTMLElement[] = [];
+    if (injury > 0) {
+      tags.push(
+        h('span', { class: 'status-tag injury', text: `${injuryLabel(state!.injuryTypes[player.id])} ${injury} 周` }),
+      );
+    }
+    if (suspension > 0) tags.push(h('span', { class: 'status-tag ban', text: `停 ${suspension} 场` }));
+    if (state!.unhappy.includes(player.id)) {
+      tags.push(h('span', { class: 'status-tag unhappy', text: '想离队' }));
+    }
+    if (load >= 3 && injury === 0) {
+      tags.push(h('span', { class: 'status-tag load', text: `连续 ${load} 场` }));
+    }
+
+    const third =
+      squadSort === 'condition'
+        ? h('div', { class: 'muted small', text: `体能 ${conditionOf(player)}` })
+        : h('div', { class: 'muted small', text: `${player.age}` });
+
+    const fifth =
+      squadSort === 'value'
+        ? h('div', { class: 'value-cell', text: formatMoney(playerValue(player)) })
+        : h('div', { class: 'attrs', text: top });
+
+    return h('div', { class: `squad-row${injury > 0 ? ' injured' : ''}` }, [
+      h('div', { class: 'pos-chip', text: player.position }),
+      h('div', { class: 'player-name' }, [h('span', { class: 'pname', text: player.name }), ...tags]),
+      third,
+      h('div', { class: 'ovr-pill', text: String(Math.round(player.overall)) }),
+      fifth,
+    ]);
+  };
+
+  if (squadSort === 'position') {
+    // 按门将 / 后卫 / 中场 / 前锋分组，组内按位置和能力的自然顺序
+    const groups = [
+      { key: 'GK', label: '门将', positions: ['GK'] },
+      { key: 'DEF', label: '后卫', positions: ['LB', 'CB', 'RB'] },
+      { key: 'MID', label: '中场', positions: ['DM', 'CM', 'AM'] },
+      { key: 'ATT', label: '前锋', positions: ['LW', 'ST', 'RW'] },
+    ];
+    const posIndex: Record<string, number> = {
+      GK: 0,
+      LB: 1,
+      CB: 2,
+      RB: 3,
+      DM: 4,
+      CM: 5,
+      AM: 6,
+      LW: 7,
+      ST: 8,
+      RW: 9,
+    };
+    const sorted = [...players].sort((a, b) => {
+      const posDiff = (posIndex[a.position] ?? 99) - (posIndex[b.position] ?? 99);
+      return posDiff !== 0 ? posDiff : b.overall - a.overall;
+    });
+
+    for (const group of groups) {
+      const members = sorted.filter((player) => group.positions.includes(player.position));
+      if (members.length === 0) continue;
+
+      panel.append(
+        h('div', { class: 'squad-group-title' }, [
+          h('span', { text: group.label }),
+          h('span', { class: 'squad-group-count', text: `${members.length} 人` }),
+        ]),
+      );
+      const list = h('div', { class: 'squad-list' });
+      for (const player of members) list.append(renderRow(player));
+      panel.append(list);
+    }
+    return;
+  }
+
+  const comparators: Record<string, (a: Player, b: Player) => number> = {
+    overall: (a, b) => b.overall - a.overall,
+    value: (a, b) => playerValue(b) - playerValue(a),
+    age: (a, b) => b.age - a.age || b.overall - a.overall,
+    condition: (a, b) => conditionOf(a) - conditionOf(b),
+  };
+  const sorted = [...players].sort(comparators[squadSort] ?? comparators.overall);
+
+  const list = h('div', { class: 'squad-list' });
+  for (const player of sorted) list.append(renderRow(player));
+  panel.append(list);
+}
+
+function effectCell(label: string, value: number): HTMLElement {
+  const diff = (value - 1) * 100;
+  const text = `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`;
+  const cls = diff > 1 ? 'up' : diff < -1 ? 'down' : 'flat';
+  return h('div', { class: `effect ${cls}` }, [
+    h('div', { class: 'effect-label', text: label }),
+    h('div', { class: 'effect-value', text }),
+  ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* 训练 / 转会                                                         */
+/* ------------------------------------------------------------------ */
+
+function renderTrainingTab(panel: HTMLElement, team: Team): void {
+  if (!state) return;
+
+  panel.append(h('div', { class: 'card-title', text: '每周训练重点' }));
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: '一周节奏随赛程变化：正常一周是“比赛 → 2 恢复 → 2 训练 → 2 恢复”，周中补赛会压缩恢复和训练天数。',
+    }),
+  );
+
+  const grid = h('div', { class: 'formation-grid' });
+  for (const option of TRAINING_OPTIONS) {
+    const active = state.training === option.id;
+    const focus = option.attributes.length
+      ? ` · 提升 ${option.attributes.map((key) => ATTRIBUTE_LABELS[key]).join(' / ')}`
+      : '';
+    const loadText =
+      option.condition === 0 ? '训练日全部转为恢复' : `训练日每天体能 −${option.condition}`;
+    const card = h('div', { class: `formation-card${active ? ' active' : ''}` }, [
+      h('div', { class: 'formation-name', text: option.label }),
+      h('div', { class: 'formation-desc', text: option.description }),
+      h('div', {
+        class: 'small',
+        text: `${loadText}${focus}`,
+        style: { color: option.condition === 0 ? '#22c55e' : '#f59e0b', marginTop: '6px' },
+      }),
+    ]);
+    card.addEventListener('click', () => {
+      if (!state) return;
+      state.training = option.id;
+      persist();
+      renderHub('training');
+    });
+    grid.append(card);
+  }
+  panel.append(grid);
+
+  panel.append(h('div', { class: 'card-title', text: '球员体能' }));
+  const list = h('div', { class: 'condition-list' });
+  const players = [...(squadById.get(team.id) ?? [])].sort(
+    (a, b) => (state!.condition[a.id] ?? 100) - (state!.condition[b.id] ?? 100),
+  );
+  for (const player of players) {
+    const condition = state.condition[player.id] ?? 100;
+    const color = condition >= 80 ? '#22c55e' : condition >= 60 ? '#facc15' : '#ef4444';
+    list.append(
+      h('div', { class: 'condition-row' }, [
+        h('div', { class: 'condition-name', text: `${player.position} ${player.name}` }),
+        h('div', { class: 'condition-bar' }, [h('i', { style: { width: `${condition}%`, background: color } })]),
+        h('div', { class: 'condition-value', text: String(condition) }),
+      ]),
+    );
+  }
+  panel.append(list);
+}
+
+/** 转会窗：赛季前 3 轮 + 第 19-21 轮。 */
+function transferWindowOpen(): boolean {
+  if (!state) return false;
+  return state.round <= 2 || (state.round >= 18 && state.round <= 20);
+}
+
+function marketList(): Player[] {
+  // 每队放 3 人：1 个核心（贵、可能不卖）+ 2 个轮换（可谈），保证市场有梯度
+  const picked: Player[] = [];
+  for (const [teamId, players] of squadById) {
+    if (teamId === state?.teamId) continue;
+    const ranked = [...players].sort((a, b) => playerValue(b) - playerValue(a));
+    for (const index of [0, 3, 7]) {
+      if (ranked[index]) picked.push(ranked[index]);
+    }
+  }
+  return picked.sort((a, b) => playerValue(b) - playerValue(a));
+}
+
+function mySquad(): Player[] {
+  return state ? (squadById.get(state.teamId) ?? []) : [];
+}
+
+function wageBill(): number {
+  return Math.round(mySquad().reduce((sum, player) => sum + playerWage(player), 0) * 10) / 10;
+}
+
+/** 工资帽：赛季初按「当前工资 + 空间」确定，之后卖出释放、买入占用。 */
+function wageBudget(): number {
+  if (!state) return 0;
+  if (!state.wageBudget) {
+    const team = teamById.get(state.teamId);
+    state.wageBudget = Math.round((wageBill() + wageAllowance(team?.strength ?? 70)) * 10) / 10;
+  }
+  return state.wageBudget;
+}
+
+/** 是否为原俱乐部的核心球员（身价前二）。 */
+function isStar(player: Player): boolean {
+  const squad = squadById.get(player.teamId) ?? [];
+  const top = [...squad].sort((a, b) => playerValue(b) - playerValue(a)).slice(0, 2);
+  return top.some((item) => item.id === player.id);
+}
+
+
+/** 要价：核心球员加价；只有豪门的头号球星才是非卖品。 */
+function askingFor(player: Player): { price: number; blocked: boolean } {
+  const origin = teamById.get(player.teamId);
+  const base = askingPrice(player);
+  const squad = squadById.get(player.teamId) ?? [];
+  const ranked = [...squad].sort((a, b) => playerValue(b) - playerValue(a));
+  const rank = ranked.findIndex((item) => item.id === player.id);
+
+  if (rank === 0 && (origin?.strength ?? 0) >= 85) {
+    return { price: Math.round(base * 1.6 * 10) / 10, blocked: true };
+  }
+  if (rank <= 1) {
+    return { price: Math.round(base * 1.4 * 10) / 10, blocked: false };
+  }
+  return { price: base, blocked: false };
+}
+
+function completeSign(player: Player, fee: number, wage: number): void {
+  if (!state) return;
+  const seller = teamById.get(player.teamId);
+  // 从所有俱乐部的“接收名单”里移除，避免同一球员出现在两家
+  for (const clubId of Object.keys(state.worldAdditions)) {
+    state.worldAdditions[clubId] = state.worldAdditions[clubId].filter((item) => item.id !== player.id);
+  }
+  state.budget = Math.round((state.budget - fee) * 10) / 10;
+  state.transfersOut.push(player.id);
+  state.transfersIn.push({ ...player, teamId: state.teamId });
+  state.transferLog.unshift({
+    season: state.season,
+    round: state.round,
+    incoming: true,
+    player: player.name,
+    club: seller?.short ?? '原俱乐部',
+    fee,
+  });
+  state.transferLog = state.transferLog.slice(0, 30);
+  delete state.negotiations[player.id];
+  rebuildWorld();
+  persist();
+  toast(`已从 ${seller?.short ?? '原俱乐部'} 签下 ${player.name}：${formatMoney(fee)}，年薪 ${formatMoney(wage)}`);
+  renderHub('transfers');
+}
+
+/**
+ * 报价流程：意愿 → 非卖品 → 工资空间 → 预算 → 谈判。
+ * 谈判规则见 src/domain/negotiation.ts（隐藏底价、逐轮让步、谈崩）。
+ */
+type OfferOutcome =
+  | { status: 'error'; message: string }
+  | { status: 'accept'; price: number }
+  | { status: 'counter'; price: number }
+  | { status: 'dead'; message: string };
+
+/** 报价核心：校验 → 谈判 → 返回结果（对话框和列表共用）。 */
+function tryOffer(player: Player, offer: number): OfferOutcome {
+  if (!state) return { status: 'error', message: '没有进行中的赛季' };
+  const team = teamById.get(state.teamId);
+  if (!team) return { status: 'error', message: '找不到你的球队' };
+  if (!transferWindowOpen()) return { status: 'error', message: '转会窗已关闭' };
+  if (mySquad().length >= 26) return { status: 'error', message: '阵容已满（26 人）' };
+
+  const interest = transferInterest(player, team.strength);
+  if (interest === 'refuse') return { status: 'error', message: `${player.name} 无意加盟` };
+
+  const { price, blocked } = askingFor(player);
+  if (blocked) {
+    return { status: 'error', message: `${player.name} 是${teamById.get(player.teamId)?.short ?? '对方'}的非卖品` };
+  }
+
+  const wage = demandedWage(player, interest);
+  if (wageBill() + wage > wageBudget()) return { status: 'error', message: '工资空间不足' };
+  if (state.budget < offer) return { status: 'error', message: '转会预算不足' };
+
+  const neg = (state.negotiations[player.id] ??= createNegotiation(
+    price,
+    `floor:${player.id}`,
+    (teamById.get(player.teamId)?.strength ?? 70) >= 82,
+  ));
+
+  const result = evaluateOffer(neg, price, offer);
+  state.negotiations[player.id] = result.state;
+
+  if (result.kind === 'accept') return { status: 'accept', price: result.price };
+  if (result.kind === 'counter') return { status: 'counter', price: result.price };
+  return {
+    status: 'dead',
+    message: result.reason === 'lowball' ? '报价太低，对方拒绝继续谈' : '对方已经关闭谈判',
+  };
+}
+
+function submitOffer(player: Player, offer: number): void {
+  if (!state) return;
+  const team = teamById.get(state.teamId);
+  if (!team) return;
+  const outcome = tryOffer(player, offer);
+  if (outcome.status === 'error') {
+    toast(outcome.message);
+    return;
+  }
+  if (outcome.status === 'accept') {
+    const wage = demandedWage(player, transferInterest(player, team.strength));
+    completeSign(player, outcome.price, wage);
+    return;
+  }
+  if (outcome.status === 'counter') {
+    toast(`对方还价 ${formatMoney(outcome.price)}`);
+    persist();
+    renderHub('transfers');
+    return;
+  }
+  toast(outcome.message);
+  persist();
+  renderHub('transfers');
+}
+
+/** 接受对方上一轮的还价。 */
+function acceptCounter(player: Player): void {
+  if (!state) return;
+  const neg = state.negotiations[player.id];
+  if (!neg || neg.counter <= 0) return;
+  const team = teamById.get(state.teamId);
+  if (!team) return;
+
+  const wage = demandedWage(player, transferInterest(player, team.strength));
+  if (wageBill() + wage > wageBudget()) {
+    toast('工资空间不足');
+    return;
+  }
+  if (state.budget < neg.counter) {
+    toast('转会预算不足');
+    return;
+  }
+  completeSign(player, neg.counter, wage);
+}
+
+/** 给卖出的球员找一家接收的俱乐部：同联赛、阵容未满、强度接近 */
+function pickBuyer(player: Player): Team | undefined {
+  if (!state) return undefined;
+  const rand = seededRandom(`buyer:${state.season}:${state.round}:${player.id}`);
+  const candidates = (TEAMS_BY_LEAGUE[state.leagueId] ?? [])
+    .filter((team) => team.id !== state!.teamId)
+    .filter((team) => (squadById.get(team.id)?.length ?? 0) < 26)
+    .sort((a, b) => Math.abs(a.strength - player.overall) - Math.abs(b.strength - player.overall));
+  const pool = candidates.slice(0, 4);
+  return pool.length > 0 ? pool[Math.floor(rand() * pool.length)] : undefined;
+}
+
+function sellPlayer(player: Player): void {
+  if (!state) return;
+  const squad = squadById.get(state.teamId) ?? [];
+  if (squad.length <= 16) {
+    toast('阵容不能少于 16 人');
+    return;
+  }
+  const price = sellingPrice(player);
+  const freed = playerWage(player);
+  const buyer = pickBuyer(player);
+  const index = state.transfersIn.findIndex((item) => item.id === player.id);
+  if (index >= 0) state.transfersIn.splice(index, 1);
+  else state.transfersOut.push(player.id);
+
+  // 转会必须有人接：把球员加进买方俱乐部
+  if (buyer) {
+    const additions = (state.worldAdditions[buyer.id] ??= []);
+    if (!additions.some((item) => item.id === player.id)) {
+      additions.push({ ...player, teamId: buyer.id });
+    }
+  }
+
+  state.budget = Math.round((state.budget + price) * 10) / 10;
+  state.transferLog.unshift({
+    season: state.season,
+    round: state.round,
+    incoming: false,
+    player: player.name,
+    club: buyer?.short ?? '自由转会',
+    fee: price,
+  });
+  state.transferLog = state.transferLog.slice(0, 30);
+  state.unhappy = state.unhappy.filter((id) => id !== player.id);
+  if (state.lineup && state.lineup.includes(player.id)) state.lineup = null;
+  rebuildWorld();
+  persist();
+  toast(
+    buyer
+      ? `已卖给 ${buyer.short}：${player.name}，${formatMoney(price)}，释放年薪 ${formatMoney(freed)}`
+      : `已出售 ${player.name}：${formatMoney(price)}，释放年薪 ${formatMoney(freed)}`,
+  );
+  renderHub('transfers');
+}
+
+/** 转会市场筛选：默认只看买得起的 */
+let transferFilter: 'affordable' | 'willing' | 'all' = 'affordable';
+
+const negotiationChats = new Map<string, { side: 'you' | 'club' | 'info'; text: string }[]>();
+
+/** 对话框式谈判：和卖方俱乐部来回砍价 */
+function openNegotiation(player: Player): void {
+  if (!state) return;
+  const team = teamById.get(state.teamId);
+  const club = teamById.get(player.teamId);
+  if (!team) return;
+  if (!transferWindowOpen()) {
+    toast('转会窗已关闭');
+    return;
+  }
+  const { price, blocked } = askingFor(player);
+  if (blocked) {
+    toast(`${player.name} 是${club?.short ?? '对方'}的非卖品`);
+    return;
+  }
+  const interest = transferInterest(player, team.strength);
+  if (interest === 'refuse') {
+    toast(`${player.name} 无意加盟`);
+    return;
+  }
+
+  let chat = negotiationChats.get(player.id);
+  if (!chat) {
+    chat = [
+      { side: 'info', text: `${club?.name ?? ''} 对 ${player.name} 的要价是 ${formatMoney(price)}。` },
+      {
+        side: 'info',
+        text: `你的预算 ${formatMoney(state.budget)}，工资空间 ${formatMoney(Math.max(0, wageBudget() - wageBill()))}。`,
+      },
+    ];
+    if (interest === 'hesitant') {
+      chat.push({ side: 'club', text: `球员本人希望拿到 ${formatMoney(demandedWage(player, interest))} 的年薪。` });
+    }
+    negotiationChats.set(player.id, chat);
+  }
+
+  const overlay = h('div', { class: 'modal-backdrop' });
+  const modal = h('div', { class: 'modal' });
+  const body = h('div', { class: 'modal-chat' });
+  const footer = h('div', { class: 'modal-foot' });
+
+  const close = (): void => overlay.remove();
+
+  modal.append(
+    h('div', { class: 'modal-head' }, [
+      h('div', {}, [
+        h('div', { class: 'modal-title', text: `谈判 · ${player.name}` }),
+        h('div', {
+          class: 'muted small',
+          text: `${club?.name ?? ''} · ${player.position} ${Math.round(player.overall)} · 标价 ${formatMoney(price)}`,
+        }),
+      ]),
+      h('button', { class: 'modal-close', text: '×', on: { click: close } }),
+    ]),
+    body,
+    footer,
+  );
+  overlay.append(modal);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) close();
+  });
+
+  const renderChat = (): void => {
+    body.replaceChildren();
+    for (const line of chat!) {
+      body.append(h('div', { class: `chat-line ${line.side}` }, [h('span', { text: line.text })]));
+    }
+    body.scrollTop = body.scrollHeight;
+  };
+
+  const input = h('input', { class: 'offer-input' }) as HTMLInputElement;
+  input.type = 'number';
+  input.min = '0';
+  input.step = '1';
+  input.value = String(Math.max(1, Math.ceil(price * 0.9)));
+
+  const send = h('button', { class: 'btn btn-primary', text: '报价' });
+  const acceptBtn = h('button', { class: 'btn', text: '接受还价' });
+  const leaveBtn = h('button', { class: 'btn btn-ghost', text: '离开' });
+
+  const quick = h('div', { class: 'quick-offers' });
+  for (const ratio of [1, 0.95, 0.9, 0.8]) {
+    quick.append(
+      h('button', {
+        class: 'quick-btn',
+        text: ratio === 1 ? '按要价' : `要价 ${Math.round(ratio * 100)}%`,
+        on: {
+          click: () => {
+            input.value = String(Math.max(1, Math.ceil(price * ratio)));
+          },
+        },
+      }),
+    );
+  }
+
+  const refreshButtons = (): void => {
+    const neg = state?.negotiations[player.id];
+    const dead = Boolean(neg?.dead);
+    send.disabled = dead;
+    input.disabled = dead;
+    acceptBtn.disabled = !neg || neg.counter <= 0 || dead;
+    acceptBtn.textContent = neg && neg.counter > 0 ? `接受 ${formatMoney(neg.counter)}` : '接受还价';
+  };
+
+  send.addEventListener('click', () => {
+    if (!state) return;
+    const offer = Number(input.value);
+    if (!Number.isFinite(offer) || offer <= 0) {
+      chat!.push({ side: 'info', text: '请输入一个有效报价。' });
+      renderChat();
+      return;
+    }
+    const outcome = tryOffer(player, offer);
+    chat!.push({ side: 'you', text: `我出 ${formatMoney(offer)}。` });
+
+    if (outcome.status === 'error') {
+      chat!.push({ side: 'info', text: outcome.message });
+    } else if (outcome.status === 'accept') {
+      chat!.push({ side: 'club', text: `成交，${formatMoney(outcome.price)}。合作愉快。` });
+      renderChat();
+      persist();
+      const wage = demandedWage(player, transferInterest(player, team.strength));
+      window.setTimeout(() => {
+        overlay.remove();
+        completeSign(player, outcome.price, wage);
+      }, 450);
+      return;
+    } else if (outcome.status === 'counter') {
+      chat!.push({ side: 'club', text: `这个价不够。至少要 ${formatMoney(outcome.price)}。` });
+    } else {
+      chat!.push({ side: 'club', text: outcome.message });
+    }
+    persist();
+    renderChat();
+    refreshButtons();
+  });
+
+  acceptBtn.addEventListener('click', () => {
+    if (!state) return;
+    const neg = state.negotiations[player.id];
+    if (!neg || neg.counter <= 0) return;
+    const wage = demandedWage(player, transferInterest(player, team.strength));
+    if (state.budget < neg.counter) {
+      chat!.push({ side: 'info', text: '转会预算不够，先卖人或等下个窗口。' });
+      renderChat();
+      return;
+    }
+    if (wageBill() + wage > wageBudget()) {
+      chat!.push({ side: 'info', text: '工资空间不够，先清理薪资。' });
+      renderChat();
+      return;
+    }
+    overlay.remove();
+    acceptCounter(player);
+  });
+
+  leaveBtn.addEventListener('click', close);
+  footer.append(input, send, acceptBtn, leaveBtn, quick);
+
+  renderChat();
+  refreshButtons();
+  document.body.append(overlay);
+  window.setTimeout(() => input.focus(), 30);
+}
+
+function renderTransfersTab(panel: HTMLElement): void {
+  if (!state) return;
+  const open = transferWindowOpen();
+  const team = teamById.get(state.teamId);
+  const squad = mySquad();
+  const bill = wageBill();
+  const cap = wageBudget();
+
+  panel.append(
+    h('div', {
+      class: 'card-title',
+      text: `转会市场 · 预算 ${formatMoney(state.budget)} · 工资 ${formatMoney(bill)} / ${formatMoney(cap)} · 阵容 ${squad.length} / 26 人`,
+    }),
+  );
+
+  if (state.transferLog.length > 0) {
+    const log = h('div', { class: 'transfer-log' }, [
+      h('div', { class: 'card-title', text: '最近转会' }),
+    ]);
+    for (const entry of state.transferLog.slice(0, 8)) {
+      log.append(
+        h('div', { class: 'transfer-log-row' }, [
+          h('span', {
+            class: `trade-badge ${entry.incoming ? 'in' : 'out'}`,
+            text: entry.incoming ? '转入' : '转出',
+          }),
+          h('span', { class: 'trade-player', text: entry.player }),
+          h('span', {
+            class: 'muted small',
+            text: entry.incoming ? `来自 ${entry.club}` : `加盟 ${entry.club}`,
+          }),
+          h('span', { class: 'trade-fee', text: formatMoney(entry.fee) }),
+        ]),
+      );
+    }
+    panel.append(log);
+  }
+
+  if (!open) {
+    panel.append(
+      h('div', {
+        class: 'muted',
+        text: '转会窗已关闭。开放时间：赛季前 3 轮、第 19–21 轮。',
+      }),
+    );
+  } else {
+    panel.append(
+      h('div', {
+        class: 'muted small',
+        text: '报价达到要价 90% 时对方会还价；核心球员加价，豪门头号球星不卖；球员是否愿意来取决于你的球队强度。',
+      }),
+    );
+
+    // 筛选
+    const filters: { key: typeof transferFilter; label: string }[] = [
+      { key: 'affordable', label: '买得起' },
+      { key: 'willing', label: '愿意来' },
+      { key: 'all', label: '全部' },
+    ];
+    const filterBar = h('div', { class: 'segmented', style: { margin: '4px 0 12px' } });
+    for (const item of filters) {
+      filterBar.append(
+        h('button', {
+          class: `seg-btn${transferFilter === item.key ? ' active' : ''}`,
+          text: item.label,
+          on: {
+            click: () => {
+              transferFilter = item.key;
+              renderHub('transfers');
+            },
+          },
+        }),
+      );
+    }
+    panel.append(filterBar);
+
+    const budget = state.budget;
+    const visible = marketList()
+      .filter((player) => {
+        const info = askingFor(player);
+        if (info.blocked) return transferFilter === 'all';
+        const interest = transferInterest(player, team?.strength ?? 70);
+        if (transferFilter === 'affordable') return info.price <= budget && interest !== 'refuse';
+        if (transferFilter === 'willing') return interest !== 'refuse';
+        return true;
+      })
+      .slice(0, 60);
+
+    if (visible.length === 0) {
+      panel.append(
+        h('div', {
+          class: 'muted',
+          text: '没有符合条件的球员。可以切到「全部」看看，或者先卖人换预算、等下个转会窗。',
+        }),
+      );
+    } else {
+      const table = h('table');
+    const tbody = h('tbody');
+    for (const player of visible) {
+      const interest = transferInterest(player, team?.strength ?? 70);
+      const { price, blocked } = askingFor(player);
+      const wage = demandedWage(player, interest);
+      const club = teamById.get(player.teamId)?.short ?? '';
+
+      const interestText = blocked
+        ? '非卖品'
+        : interest === 'refuse'
+          ? '不愿加盟'
+          : interest === 'hesitant'
+            ? '要求加薪'
+            : '愿意';
+      const interestClass = blocked || interest === 'refuse' ? 'bad' : interest === 'hesitant' ? 'warn' : 'good';
+
+      const input = h('input', { class: 'offer-input' }) as HTMLInputElement;
+      input.type = 'number';
+      input.min = '0';
+      input.step = '1';
+      input.value = String(Math.max(1, Math.ceil(price * 0.9)));
+      input.disabled = blocked || interest === 'refuse';
+
+      const btn = h('button', { class: 'btn btn-sm', text: '谈判' }) as HTMLButtonElement;
+      btn.disabled = blocked || interest === 'refuse';
+      btn.addEventListener('click', () => openNegotiation(player));
+
+      const neg = state.negotiations[player.id];
+      const dealCell = h('td');
+      if (neg && neg.dead) {
+        dealCell.append(h('span', { class: 'interest bad', text: '谈崩' }));
+      } else if (neg && neg.counter > 0) {
+        dealCell.append(
+          h('button', {
+            class: 'btn btn-sm btn-primary',
+            text: `接受 ${formatMoney(neg.counter)}`,
+            on: { click: () => acceptCounter(player) },
+          }),
+        );
+      } else {
+        dealCell.append(h('span', { class: 'muted small', text: '—' }));
+      }
+
+      const tr = h('tr');
+      tr.append(
+        h('td', { text: player.name }),
+        h('td', { text: player.position }),
+        h('td', { text: String(Math.round(player.overall)) }),
+        h('td', { text: String(player.age) }),
+        h('td', { text: club }),
+        h('td', { text: formatMoney(wage) }),
+        h('td', { text: formatMoney(price) }),
+        h('td', {}, [h('span', { class: `interest ${interestClass}`, text: interestText })]),
+        h('td', {}, [input]),
+        h('td', {}, [btn]),
+        dealCell,
+      );
+      tbody.append(tr);
+    }
+    table.append(
+      h('thead', {}, [
+        h('tr', {}, [
+          h('th', { text: '球员' }),
+          h('th', { text: '位置' }),
+          h('th', { text: '能力' }),
+          h('th', { text: '年龄' }),
+          h('th', { text: '所属' }),
+          h('th', { text: '年薪' }),
+          h('th', { text: '要价' }),
+          h('th', { text: '意愿' }),
+          h('th', { text: '报价' }),
+          h('th', { text: '' }),
+          h('th', { text: '还价' }),
+        ]),
+      ]),
+      tbody,
+    );
+      panel.append(h('div', { class: 'table-wrap' }, [table]));
+    }
+  }
+
+  panel.append(h('div', { class: 'card-title', text: '出售球员' }));
+  const sellTable = h('table');
+  const sellBody = h('tbody');
+  const sorted = [...squad].sort((a, b) => playerValue(b) - playerValue(a));
+  for (const player of sorted) {
+    const price = sellingPrice(player);
+    const wage = playerWage(player);
+    const sellBtn = h('button', {
+      class: 'btn btn-sm btn-ghost',
+      text: '出售',
+      on: { click: () => sellPlayer(player) },
+    }) as HTMLButtonElement;
+    sellBtn.disabled = squad.length <= 16;
+    const tr = h('tr');
+    tr.append(
+      h('td', { text: player.name }),
+      h('td', { text: player.position }),
+      h('td', { text: String(Math.round(player.overall)) }),
+      h('td', { text: `${player.age} 岁` }),
+      h('td', { text: formatMoney(wage) }),
+      h('td', { text: formatMoney(price) }),
+      h('td', {}, [sellBtn]),
+    );
+    sellBody.append(tr);
+  }
+  sellTable.append(
+    h('thead', {}, [
+      h('tr', {}, [
+        h('th', { text: '球员' }),
+        h('th', { text: '位置' }),
+        h('th', { text: '能力' }),
+        h('th', { text: '年龄' }),
+        h('th', { text: '年薪' }),
+        h('th', { text: '可卖' }),
+        h('th', { text: '' }),
+      ]),
+    ]),
+    sellBody,
+  );
+  panel.append(h('div', { class: 'table-wrap' }, [sellTable]));
+}
+
+/* ------------------------------------------------------------------ */
+/* 针对性备战                                                          */
+/* ------------------------------------------------------------------ */
+
+function xiOf(teamId: string): Player[] {
+  const squad = squadById.get(teamId) ?? [];
+  return pickBestXI(squad, FORMATIONS['4-3-3'].slots);
+}
+
+/** 对手最真实的两个弱点（按阵容属性算，确定性） */
+function opponentWeaknesses(teamId: string): string[] {
+  return weaknessesFromXI(xiOf(teamId));
+}
+
+/** 球探报告：两条，各 70% 为真 */
+function scoutReport(opponentId: string, accuracy = 0.7, count = 2): { id: string; real: boolean }[] {
+  if (!state) return [];
+  const rand = seededRandom(`scout:${state.seed}:${state.season}:${state.round}:${opponentId}`);
+  return buildScoutReport(rand, opponentWeaknesses(opponentId), accuracy, count);
+}
+
+/** AI 反制：最近 3 场里被你用过至少 2 次的弱点，会被对手重点照顾 */
+function counteredWeaknesses(opponentId: string): string[] {
+  if (!state) return [];
+  const recent = state.planHistory.slice(-3);
+  const counts = new Map<string, number>();
+  for (const entry of recent) {
+    for (const pick of entry.picks) counts.set(pick, (counts.get(pick) ?? 0) + 1);
+  }
+  const countered = [...counts.entries()].filter(([, count]) => count >= 2).map(([id]) => id);
+  if (countered.length === 0) return [];
+
+  // 对手是否真的做了调整：按队名+轮次确定性判定，约 70% 会针对
+  const rand = seededRandom(`counter:${opponentId}:${state.round}`);
+  if (params.get('counter') === '1') return countered;
+  if (rand() > 0.7) return [];
+  return countered;
+}
+
+/** 根据本轮的针对指令生成加成（只算真正命中弱点的指令） */
+function userBoosts(homeId: string, awayId: string): { home?: MatchBoosts; away?: MatchBoosts } {
+  if (!state || !state.plan || state.plan.round !== state.round) return {};
+  const picks = state.plan.picks;
+  if (picks.length === 0) return {};
+
+  const userIsHome = homeId === state.teamId;
+  const opponentId = userIsHome ? awayId : homeId;
+  const countered = new Set(counteredWeaknesses(opponentId));
+  const effectivePicks = picks.filter((pick) => !countered.has(pick));
+  if (effectivePicks.length === 0) return {};
+
+  const boosts = boostsFromPicks(effectivePicks, opponentWeaknesses(opponentId));
+
+  // 盲信错误情报：进攻组织被带偏，防守也更容易被打穿
+  if (state.plan.trusted && state.plan.wrong) {
+    boosts.chance = (boosts.chance ?? 1) * 0.94;
+    boosts.defenseXg = (boosts.defenseXg ?? 1) * 1.06;
+  }
+
+  return Object.keys(boosts).length === 0 ? {} : userIsHome ? { home: boosts } : { away: boosts };
+}
+
+/** 根据分析师的等级生成一份可能出错的赛前预测 */
+interface ScoutPrediction {
+  lineup: Player[];
+  formation: string;
+  style: string;
+  picks: string[];
+  wrongLineup: boolean;
+  wrongStyle: boolean;
+  wrongPlan: boolean;
+  accuracy: number;
+}
+
+function scoutPrediction(opponentId: string, analyst?: (typeof ANALYSTS)[number]): ScoutPrediction {
+  const squad = squadById.get(opponentId) ?? [];
+  const tactics = tacticsOf(opponentId);
+  const xi = pickBestXI(squad, FORMATIONS[tactics.formation].slots);
+  const accuracy = analyst
+    ? Math.min(
+        0.97,
+        0.7 +
+          analyst.skill * 0.08 +
+          (() => {
+            const rep = state!.analystRep[analyst.id];
+            if (!rep || rep.correct + rep.wrong < 2) return 0;
+            return ((rep.correct - rep.wrong) / (rep.correct + rep.wrong)) * 0.04;
+          })(),
+      )
+    : 0.7;
+  const rand = seededRandom(`prediction:${state!.seed}:${state!.season}:${state!.round}:${opponentId}`);
+  const forceBad = params.get('badintel') === '1';
+  const wrongLineup = forceBad || rand() > accuracy;
+  const wrongStyle = forceBad || rand() > accuracy;
+  const wrongPlan = forceBad || rand() > accuracy;
+
+  let lineup = xi;
+  if (wrongLineup) {
+    const bench = squad.filter((player) => !xi.some((starter) => starter.id === player.id));
+    lineup = [...xi];
+    for (let i = 0; i < 3 && bench.length > 0; i++) {
+      const pool = bench.filter((player) => !lineup.some((item) => item.id === player.id));
+      if (pool.length === 0) break;
+      const slot = Math.floor(rand() * lineup.length);
+      lineup[slot] = pool[Math.floor(rand() * pool.length)];
+    }
+  }
+
+  const actualStyle = styleOf(tactics);
+  const styles = ['高位逼抢', '稳守反击', '两翼齐飞', '长传冲吊', '控球渗透', '均衡推进'];
+  const style = wrongStyle ? styles[Math.floor(rand() * styles.length)] : actualStyle;
+
+  const real = weaknessesFromXI(xi);
+  const picks = wrongPlan
+    ? INSTRUCTION_OPTIONS.map((option) => option.id)
+        .filter((id) => !real.includes(id))
+        .sort(() => rand() - 0.5)
+        .slice(0, 2)
+    : real.slice(0, 2);
+
+  return {
+    lineup,
+    formation: tactics.formation,
+    style,
+    picks,
+    wrongLineup,
+    wrongStyle,
+    wrongPlan,
+    accuracy,
+  };
+}
+
+function renderPrepTab(panel: HTMLElement): void {
+  if (!state) return;
+  const fixture = scheduleOf(state.leagueId)[state.round]?.find(
+    (pair) => pair[0] === state!.teamId || pair[1] === state!.teamId,
+  );
+  if (!fixture) {
+    panel.append(h('div', { class: 'muted', text: '本赛季已经结束。' }));
+    return;
+  }
+
+  const opponentId = fixture[0] === state.teamId ? fixture[1] : fixture[0];
+  const opponent = teamById.get(opponentId);
+  const mission = state.scoutMissions.find(
+    (item) => item.round === state.round && item.opponentId === opponentId,
+  );
+  const analyst = mission ? ANALYSTS.find((item) => item.id === mission.analystId) : undefined;
+  const accuracy = analyst
+    ? Math.min(
+        0.97,
+        0.7 +
+          analyst.skill * 0.08 +
+          (() => {
+            const rep = state!.analystRep[analyst.id];
+            if (!rep || rep.correct + rep.wrong < 2) return 0;
+            return ((rep.correct - rep.wrong) / (rep.correct + rep.wrong)) * 0.04;
+          })(),
+      )
+    : 0.7;
+  const picks = state.plan && state.plan.round === state.round ? state.plan.picks : [];
+
+  panel.append(
+    h('div', { class: 'card-title', text: `第 ${state.round + 1} 轮 · 对手 ${opponent?.name ?? ''}` }),
+  );
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: analyst
+        ? `情报来源：分析师 ${analyst.name} · 准确率约 ${Math.round(accuracy * 100)}%`
+        : '没有提前派分析师，只能拿到默认球探的弱点提示（约 70%）。',
+    }),
+  );
+
+  const countered = counteredWeaknesses(opponentId);
+  if (countered.length > 0) {
+    panel.append(
+      h('div', {
+        class: 'warn-text',
+        text: `对手已经研究你的习惯：${countered
+          .map((id) => INSTRUCTION_OPTIONS.find((option) => option.id === id)?.label ?? id)
+          .join('、')} 会被重点照顾，本场不再生效。`,
+      }),
+    );
+  }
+
+  if (mission && analyst) {
+    const prediction = scoutPrediction(opponentId, analyst);
+    const box = h('div', { class: 'report-box' }, [
+      h('div', { class: 'card-title', text: '赛前分析报告' }),
+      h('div', {
+        class: 'muted small',
+        text: `预测阵型 ${prediction.formation} · 主要打法 ${prediction.style}`,
+      }),
+      h('div', { class: 'muted small', text: '预测首发' }),
+    ]);
+
+    const lineupRow = h('div', { class: 'pred-lineup' });
+    for (const player of prediction.lineup) {
+      lineupRow.append(h('span', { class: 'pred-player', text: `${player.position} ${player.name}` }));
+    }
+    box.append(lineupRow);
+
+    const planText = prediction.picks
+      .map((id) => INSTRUCTION_OPTIONS.find((option) => option.id === id)?.label ?? id)
+      .join('、');
+    box.append(h('div', { class: 'pred-plan', text: `建议方案：${planText}` }));
+    box.append(
+      h('div', {
+        class: 'warn-text',
+        text: '分析师也会判断错。完全相信报告、盲目照做，可能正好踩进对手的圈套。',
+      }),
+    );
+
+    const adopted =
+      state.plan?.trusted && state.plan.round === state.round && state.plan.picks.length > 0;
+    box.append(
+      h('button', {
+        class: 'btn btn-primary adopt-plan-btn',
+        text: adopted ? '已采用分析师的方案' : '采用分析师的方案',
+        on: {
+          click: () => {
+            if (!state) return;
+            state.plan = {
+              round: state.round,
+              picks: prediction.picks,
+              trusted: true,
+              wrong: prediction.wrongLineup || prediction.wrongStyle || prediction.wrongPlan,
+              predictedIds: prediction.lineup.map((player) => player.id),
+              predictedStyle: prediction.style,
+              analystId: analyst.id,
+            };
+            persist();
+            toast('已采用分析师方案，风险自负');
+            renderHub('prep');
+          },
+        },
+      }),
+    );
+    panel.append(box);
+  } else {
+    const report = scoutReport(opponentId, accuracy, 2);
+    const reportBox = h('div', { class: 'report-box' }, [
+      h('div', { class: 'card-title', text: '球探报告' }),
+    ]);
+    for (const item of report) {
+      reportBox.append(
+        h('div', { class: 'report-item', text: `• ${WEAKNESS_LABELS[item.id] ?? item.id}` }),
+      );
+    }
+    panel.append(reportBox);
+  }
+
+  // 分析师：周薪制，提前派出，最早下一轮生效
+  panel.append(h('div', { class: 'card-title', text: '情报分析师' }));
+  const payroll = state.analysts.reduce(
+    (sum, id) => sum + (ANALYSTS.find((item) => item.id === id)?.wage ?? 0),
+    0,
+  );
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: `周薪制：每轮结束自动扣工资。当前分析组周薪 ${formatMoney(payroll)}，需要提前派出，最早下一轮生效。`,
+    }),
+  );
+
+  const leagueSchedule = scheduleOf(state.leagueId);
+  const upcoming: { round: number; opponentId: string }[] = [];
+  for (let round = state.round + 1; round < leagueSchedule.length && upcoming.length < 5; round++) {
+    const nextFixture = leagueSchedule[round]?.find(
+      (pair) => pair[0] === state.teamId || pair[1] === state.teamId,
+    );
+    if (!nextFixture) continue;
+    upcoming.push({
+      round,
+      opponentId: nextFixture[0] === state.teamId ? nextFixture[1] : nextFixture[0],
+    });
+  }
+
+  for (const person of ANALYSTS) {
+    const hired = state.analysts.includes(person.id);
+    const busy = state.scoutMissions.find(
+      (item) => item.analystId === person.id && item.round >= state.round,
+    );
+    const row = h('div', { class: 'analyst-row' }, [
+      h('div', { class: 'analyst-name', text: `分析师 · ${person.name}` }),
+      h('span', { class: `analyst-level lv${person.skill}`, text: `Lv.${person.skill}` }),
+      h('span', { class: 'muted small', text: `周薪 ${formatMoney(person.wage)}` }),
+    ]);
+
+    const rep = state.analystRep[person.id];
+    if (rep && rep.correct + rep.wrong > 0) {
+      row.append(h('span', { class: 'muted small', text: `战绩 ${rep.correct} 中 / ${rep.wrong} 误` }));
+    }
+
+    if (!hired) {
+      row.append(
+        h('button', {
+          class: 'btn btn-sm',
+          text: '雇佣',
+          on: {
+            click: () => {
+              if (!state) return;
+              state.analysts.push(person.id);
+              persist();
+              toast(`已雇佣分析师 ${person.name}，周薪 ${formatMoney(person.wage)}`);
+              renderHub('prep');
+            },
+          },
+        }),
+      );
+    } else if (busy) {
+      const target = scheduleOf(state.leagueId)[busy.round]?.find(
+        (pair) => pair[0] === state.teamId || pair[1] === state.teamId,
+      );
+      const targetOpponent = target
+        ? teamById.get(target[0] === state.teamId ? target[1] : target[0])?.short
+        : '';
+      row.append(
+        h('span', { class: 'analyst-status busy', text: `已派往第 ${busy.round + 1} 轮 vs ${targetOpponent}` }),
+      );
+    } else if (upcoming.length === 0) {
+      row.append(h('span', { class: 'analyst-status', text: '没有可派赛程' }));
+    } else {
+      const select = h('select', { class: 'analyst-target' }) as HTMLSelectElement;
+      for (const option of upcoming) {
+        const opponent = teamById.get(option.opponentId);
+        const opt = h('option', {
+          text: `第 ${option.round + 1} 轮 vs ${opponent?.short ?? ''}`,
+        }) as HTMLOptionElement;
+        opt.value = String(option.round);
+        select.append(opt);
+      }
+      const dispatch = h('button', { class: 'btn btn-sm', text: '派出' }) as HTMLButtonElement;
+      dispatch.addEventListener('click', () => {
+        if (!state) return;
+        const round = Number(select.value);
+        const targetFixture = leagueSchedule[round]?.find(
+          (pair) => pair[0] === state.teamId || pair[1] === state.teamId,
+        );
+        if (!targetFixture) return;
+        const targetOpponentId =
+          targetFixture[0] === state.teamId ? targetFixture[1] : targetFixture[0];
+        state.scoutMissions.push({ analystId: person.id, round, opponentId: targetOpponentId });
+        persist();
+        toast(`${person.name} 已出发，第 ${round + 1} 轮前提交报告`);
+        renderHub('prep');
+      });
+      row.append(select, dispatch);
+    }
+
+    if (hired) {
+      row.append(
+        h('button', {
+          class: 'btn btn-sm btn-ghost',
+          text: '解雇',
+          on: {
+            click: () => {
+              if (!state) return;
+              state.analysts = state.analysts.filter((id) => id !== person.id);
+              state.scoutMissions = state.scoutMissions.filter(
+                (mission) => mission.analystId !== person.id,
+              );
+              persist();
+              toast(`已解雇分析师 ${person.name}`);
+              renderHub('prep');
+            },
+          },
+        }),
+      );
+    }
+
+    panel.append(row);
+  }
+
+  panel.append(h('div', { class: 'card-title', text: `针对指令（最多 2 条，已选 ${picks.length}）` }));
+  const grid = h('div', { class: 'segmented', style: { flexWrap: 'wrap' } });
+  const chosen = new Set(picks);
+  for (const option of INSTRUCTION_OPTIONS) {
+    const isCountered = countered.includes(option.id);
+    const btn = h('button', {
+      class: `seg-btn${chosen.has(option.id) ? ' active' : ''}${isCountered ? ' countered' : ''}`,
+      text: option.label,
+    });
+    btn.addEventListener('click', () => {
+      if (!state) return;
+      if (isCountered) {
+        toast('这条指令本场被对手针对，不会生效');
+        return;
+      }
+      const current = new Set(state.plan && state.plan.round === state.round ? state.plan.picks : []);
+      if (current.has(option.id)) {
+        current.delete(option.id);
+      } else if (current.size >= 2) {
+        toast('最多选 2 条');
+        return;
+      } else {
+        current.add(option.id);
+      }
+      state.plan = { round: state.round, picks: [...current] };
+      persist();
+      renderHub('prep');
+    });
+    grid.append(btn);
+  }
+  panel.append(grid);
+
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      style: { marginTop: '10px' },
+      text:
+        picks.length === 0
+          ? '没有针对指令，比赛按常规打。'
+          : `本场指令：${picks
+              .map((id) => INSTRUCTION_OPTIONS.find((option) => option.id === id)?.label ?? id)
+              .join('、')}`,
+    }),
+  );
+
+  if (params.get('adopt') === '1') {
+    window.setTimeout(() => {
+      (document.querySelector('.adopt-plan-btn') as HTMLButtonElement | null)?.click();
+    }, 100);
+  }
+}
+
+/** 本赛季进度汇总（任务进度用） */
+function seasonSummary(): SeasonSummary {
+  const summary: SeasonSummary = { scored: 0, conceded: 0, wins: 0, cleanSheets: 0, rivalPoints: 0 };
+  if (!state) return summary;
+  const rivalId = state.missions.find((mission) => mission.id === 'rival')?.rivalId;
+
+  for (const match of state.results) {
+    const isHome = match.homeId === state.teamId;
+    const isAway = match.awayId === state.teamId;
+    // results 里存了整轮 10 场，只统计自己的比赛
+    if (!isHome && !isAway) continue;
+    const scored = isHome ? match.homeGoals : match.awayGoals;
+    const conceded = isHome ? match.awayGoals : match.homeGoals;
+    summary.scored += scored;
+    summary.conceded += conceded;
+    if (scored > conceded) summary.wins += 1;
+    if (conceded === 0) summary.cleanSheets += 1;
+    if (rivalId && (match.homeId === rivalId || match.awayId === rivalId)) {
+      summary.rivalPoints += scored > conceded ? 3 : scored === conceded ? 1 : 0;
+    }
+  }
+  return summary;
+}
+
+function renderMissionTab(panel: HTMLElement, team: Team): void {
+  if (!state) return;
+  const summary = seasonSummary();
+
+  panel.append(h('div', { class: 'card-title', text: '董事会任务' }));
+  panel.append(
+    h('div', { class: 'muted small', text: '赛季末结算：完成的任务会追加转会预算和工资空间。' }),
+  );
+
+  for (const mission of state.missions) {
+    const rivalName = mission.rivalId ? (teamById.get(mission.rivalId)?.short ?? '') : '';
+    const meta = missionLabel(mission, rivalName);
+    const progress = missionProgress(mission, summary);
+    const pct = Math.min(
+      100,
+      Math.round((progress.current / Math.max(1, progress.target)) * 100),
+    );
+    // 失球任务是“越少越好”，颜色按占用预算来
+    const color =
+      mission.id === 'conceded'
+        ? pct < 60
+          ? '#22c55e'
+          : pct < 85
+            ? '#facc15'
+            : '#f87171'
+        : progress.done
+          ? '#22c55e'
+          : pct >= 60
+            ? '#facc15'
+            : '#f87171';
+
+    panel.append(
+      h('div', { class: 'mission-row' }, [
+        h('div', { class: 'mission-head' }, [
+          h('span', { text: meta.title }),
+          h('span', {
+            class: 'mission-count',
+            text: `${progress.current} / ${progress.target}`,
+          }),
+        ]),
+        h('div', { class: 'condition-bar' }, [
+          h('i', { style: { width: `${pct}%`, background: color } }),
+        ]),
+        h('div', { class: 'muted small', text: `${meta.detail} · 奖励 预算 +${mission.rewardBudget}M / 工资 +${mission.rewardWage}M` }),
+      ]),
+    );
+  }
+}
+
+function renderScheduleTab(panel: HTMLElement): void {
+  if (!state) return;
+  const schedule = scheduleOf(state.leagueId);
+  const myId = state.teamId;
+  const league = LEAGUE_BY_ID.get(state.leagueId);
+  const dates = matchdayDates(state.leagueId, schedule.length);
+
+  panel.append(h('div', { class: 'card-title', text: `赛季日程 · ${league?.short ?? ''}` }));
+
+  const list = h('div', { class: 'fixtures' });
+  schedule.forEach((round, index) => {
+    const fixture = round.find((pair) => pair[0] === myId || pair[1] === myId);
+    if (!fixture) return;
+    const result = state!.results.find(
+      (match) => match.homeId === fixture[0] && match.awayId === fixture[1],
+    );
+    const isNext = index === state!.round;
+    const row = h('div', { class: `fixture-row schedule${isNext ? ' next' : ''}`.trim() });
+    row.append(
+      h('div', { class: 'round', text: `${index + 1} 轮` }),
+      h('div', { class: 'schedule-date', text: dates[index] ? formatDate(dates[index]) : '' }),
+      h('div', { class: 'home', text: teamName(fixture[0]) }),
+      h('div', {
+        class: `score${result ? '' : ' pending'}`,
+        text: result ? `${result.homeGoals} - ${result.awayGoals}` : isNext ? '下一场' : '未赛',
+      }),
+      h('div', { text: teamName(fixture[1]) }),
+    );
+    list.append(row);
+  });
+  panel.append(list);
+
+  const gap =
+    state.round < schedule.length
+      ? daysBetweenRounds(state.leagueId, state.round, schedule.length)
+      : 7;
+  panel.append(
+    h('div', { class: 'card-title', text: `本周节奏 · 距下一场 ${gap} 天` }),
+  );
+  const plan = h('div', { class: 'day-plan' });
+  for (const kind of weekPlanForGap(gap)) {
+    plan.append(h('span', { class: `day-chip ${kind}`, text: DAY_LABELS[kind] }));
+  }
+  panel.append(plan);
+
+  const focus = TRAINING_OPTIONS.find((option) => option.id === state.training);
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: `训练重点：${focus?.label ?? ''} · ${focus?.description ?? ''}`,
+    }),
+  );
+}
+
+function renderLineupTab(panel: HTMLElement, team: Team): void {
+  if (!state) return;
+  const slots = FORMATIONS[state.tactics.formation].slots;
+  const pool = (squadById.get(team.id) ?? []).filter((player) => !unavailable(player.id));
+  const raw =
+    state.lineup && state.lineup.length === slots.length
+      ? state.lineup
+      : pickBestXI(pool, slots).map((player) => player.id);
+  const current = raw.some((id) => unavailable(id)) ? pickBestXI(pool, slots).map((player) => player.id) : raw;
+
+  panel.append(h('div', { class: 'card-title', text: `首发 · ${state.tactics.formation}` }));
+  panel.append(h('div', { class: 'muted small', text: '在「战术」里换阵型会自动重置为最强阵容。' }));
+
+  const list = h('div', { class: 'lineup-list' });
+
+  slots.forEach((slot, slotIndex) => {
+    const select = h('select', { class: 'lineup-select' }) as HTMLSelectElement;
+    const options = [...pool].sort(
+      (a, b) => b.overall * positionFit(slot, b.position) - a.overall * positionFit(slot, a.position),
+    );
+    for (const player of options) {
+      const fit = positionFit(slot, player.position);
+      const suffix = fit < 1 ? ` · 客串有效 ${effectiveOverall(player.overall, slot, player.position)}` : '';
+      const option = h('option', {
+        text: `${player.name}（${player.position} ${Math.round(player.overall)}${suffix} · 体能 ${state!.condition[player.id] ?? 100}）`,
+      }) as HTMLOptionElement;
+      option.value = player.id;
+      select.append(option);
+    }
+    select.value = current[slotIndex] ?? options[0]?.id ?? '';
+    select.addEventListener('change', () => {
+      if (!state) return;
+      const next = [...current];
+      const duplicateIndex = next.findIndex((id, index) => id === select.value && index !== slotIndex);
+      if (duplicateIndex >= 0) next[duplicateIndex] = next[slotIndex];
+      next[slotIndex] = select.value;
+      state.lineup = next;
+      persist();
+      renderHub('lineup');
+    });
+
+    const selectedId = current[slotIndex] ?? options[0]?.id ?? '';
+    const selectedPlayer = options.find((player) => player.id === selectedId);
+    const selectedFit = selectedPlayer ? positionFit(slot, selectedPlayer.position) : 1;
+
+    list.append(
+      h('div', { class: 'lineup-row' }, [
+        h('div', { class: 'lineup-slot', text: `${POSITION_LABELS[slot]} · ${slot}` }),
+        select,
+        h('div', {
+          class: `fit-tag${selectedFit < 1 ? ' warn' : ''}`,
+          text:
+            selectedPlayer && selectedFit < 1
+              ? `客串 · 有效 ${effectiveOverall(selectedPlayer.overall, slot, selectedPlayer.position)}`
+              : '',
+        }),
+      ]),
+    );
+  });
+
+  panel.append(list);
+
+  const misfitCount = current.filter((id, slotIndex) => {
+    const player = pool.find((item) => item.id === id);
+    return player && positionFit(slots[slotIndex], player.position) < 1;
+  }).length;
+  if (misfitCount > 0) {
+    panel.append(
+      h('div', {
+        class: 'misfit-warn',
+        text: `有 ${misfitCount} 名首发不在熟悉位置，球队攻防评分会被明显拉低。`,
+      }),
+    );
+  }
+
+  const tired = current.filter((id) => (state.condition[id] ?? 100) < 70).length;
+  if (tired > 0) {
+    panel.append(
+      h('div', {
+        class: 'muted small',
+        style: { marginTop: '8px', color: '#f59e0b' },
+        text: `首发里有 ${tired} 人体能低于 70，连续作战时建议轮换。`,
+      }),
+    );
+  }
+
+  panel.append(
+    h('div', { class: 'controls' }, [
+      h('button', {
+        class: 'btn btn-sm',
+        text: '自动选择最强阵容',
+        on: {
+          click: () => {
+            if (!state) return;
+            state.lineup = null;
+            persist();
+            renderHub('lineup');
+          },
+        },
+      }),
+      h('button', {
+        class: 'btn btn-sm',
+        text: '去调整战术',
+        on: { click: () => renderHub('tactics') },
+      }),
+    ]),
+  );
+}
+
+function renderTacticsTab(panel: HTMLElement, team: Team): void {
+  if (!state) return;
+  const tactics = state.tactics;
+
+  // 阵型
+  const grid = h('div', { class: 'formation-grid' });
+  for (const id of FORMATION_IDS) {
+    const formation = FORMATIONS[id];
+    const active = tactics.formation === id;
+    const card = h('div', { class: `formation-card${active ? ' active' : ''}` }, [
+      h('div', { class: 'formation-name', text: formation.label }),
+      h('div', { class: 'formation-desc', text: formation.description }),
+    ]);
+    card.addEventListener('click', () => {
+      if (!state) return;
+      state.tactics.formation = id;
+      persist();
+      renderHub('tactics');
+    });
+    grid.append(card);
+  }
+  panel.append(h('div', { class: 'card-title', text: '阵型' }), grid);
+
+  // 战术风格预设：一键套用一组滑块
+  const presets = [
+    {
+      id: 'press',
+      name: '高位逼抢',
+      desc: '前场抢回球权，体能消耗大',
+      values: { pressing: 80, lineHeight: 75, tempo: 72, width: 55, passing: 'mixed' as const },
+    },
+    {
+      id: 'counter',
+      name: '稳守反击',
+      desc: '低位防守，拿球后快速直接',
+      values: { pressing: 35, lineHeight: 30, tempo: 45, width: 45, passing: 'long' as const },
+    },
+    {
+      id: 'possession',
+      name: '控球渗透',
+      desc: '短传推进，耐心寻找空当',
+      values: { pressing: 60, lineHeight: 55, tempo: 45, width: 60, passing: 'short' as const },
+    },
+    {
+      id: 'wing',
+      name: '两翼齐飞',
+      desc: '拉开宽度，多打边路传中',
+      values: { pressing: 55, lineHeight: 55, tempo: 65, width: 85, passing: 'mixed' as const },
+    },
+  ];
+  const presetGrid = h('div', { class: 'formation-grid' });
+  for (const preset of presets) {
+    const active =
+      tactics.pressing === preset.values.pressing &&
+      tactics.lineHeight === preset.values.lineHeight &&
+      tactics.tempo === preset.values.tempo &&
+      tactics.width === preset.values.width &&
+      tactics.passing === preset.values.passing;
+    const card = h('div', { class: `formation-card${active ? ' active' : ''}` }, [
+      h('div', { class: 'formation-name', text: preset.name }),
+      h('div', { class: 'formation-desc', text: preset.desc }),
+    ]);
+    card.addEventListener('click', () => {
+      if (!state) return;
+      state.tactics.pressing = preset.values.pressing;
+      state.tactics.lineHeight = preset.values.lineHeight;
+      state.tactics.tempo = preset.values.tempo;
+      state.tactics.width = preset.values.width;
+      state.tactics.passing = preset.values.passing;
+      persist();
+      renderHub('tactics');
+    });
+    presetGrid.append(card);
+  }
+  panel.append(h('div', { class: 'card-title', text: '战术风格' }), presetGrid);
+
+  // 滑块
+  const sliders = h('div', { class: 'slider-list' });
+  const effectRow = h('div', { class: 'effect-grid' });
+
+  const updateEffects = (): void => {
+    if (!state) return;
+    const mods = tacticalModifiers(state.tactics);
+    effectRow.replaceChildren(
+      effectCell('进攻', mods.attack),
+      effectCell('防守', mods.defense),
+      effectCell('控制', mods.control),
+      effectCell('机会', mods.chance),
+      effectCell('射门质量', mods.xg),
+    );
+  };
+
+  const sliderKeys = ['pressing', 'lineHeight', 'tempo', 'width'] as const;
+  for (const key of sliderKeys) {
+    const meta = TACTIC_LABELS[key];
+    const valueEl = h('span', { class: 'slider-value', text: String(tactics[key]) });
+    const input = h('input', { class: 'slider' }) as HTMLInputElement;
+    input.type = 'range';
+    input.min = '0';
+    input.max = '100';
+    input.step = '5';
+    input.value = String(tactics[key]);
+    input.addEventListener('input', () => {
+      if (!state) return;
+      state.tactics[key] = Number(input.value);
+      valueEl.textContent = input.value;
+      updateEffects();
+      persist();
+    });
+
+    sliders.append(
+      h('div', { class: 'slider-row' }, [
+        h('div', { class: 'slider-head' }, [h('span', { text: meta.label }), valueEl]),
+        input,
+        h('div', { class: 'slider-scale' }, [h('span', { text: meta.low }), h('span', { text: meta.high })]),
+      ]),
+    );
+  }
+
+  // 传球风格
+  const segmented = h('div', { class: 'segmented' });
+  const styles: { key: 'short' | 'mixed' | 'long'; label: string }[] = [
+    { key: 'short', label: '短传' },
+    { key: 'mixed', label: '混合' },
+    { key: 'long', label: '长传' },
+  ];
+  for (const style of styles) {
+    const btn = h('button', {
+      class: `seg-btn${tactics.passing === style.key ? ' active' : ''}`,
+      text: style.label,
+    });
+    btn.addEventListener('click', () => {
+      if (!state) return;
+      state.tactics.passing = style.key;
+      persist();
+      renderHub('tactics');
+    });
+    segmented.append(btn);
+  }
+
+  panel.append(h('div', { class: 'card-title', text: '比赛指令' }), sliders);
+  panel.append(h('div', { class: 'card-title', text: '传球风格' }), segmented);
+  panel.append(h('div', { class: 'card-title', text: '当前效果' }), effectRow);
+  updateEffects();
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: '每个选项都有代价：压迫能换来更多机会，也会把身后空当送给对手；深防线少丢球，但自己也更难进球。',
+    }),
+  );
+}
+
+function renderScorersTab(panel: HTMLElement): void {
+  if (!state) return;
+  const scorers = computeScorers(state.results).slice(0, 20);
+  if (scorers.length === 0) {
+    panel.append(h('div', { class: 'muted', text: '还没有进球，先打一场吧。' }));
+    return;
+  }
+  const wrap = h('div', { class: 'table-wrap' });
+  const tbody = h('tbody');
+  scorers.forEach(([playerId, goals], index) => {
+    const player = playerById.get(playerId);
+    const team = player ? teamById.get(player.teamId) : undefined;
+    const tr = h('tr');
+    tr.append(
+      h('td', { text: String(index + 1) }),
+      h('td', { text: player?.name ?? playerId }),
+      h('td', { text: team?.short ?? '' }),
+      h('td', { text: String(goals), style: { fontWeight: '700' } }),
+    );
+    tbody.append(tr);
+  });
+  wrap.append(
+    h('table', {}, [
+      h('thead', {}, [h('tr', {}, [h('th', { text: '#' }), h('th', { text: '球员' }), h('th', { text: '球队' }), h('th', { text: '进球' })])]),
+      tbody,
+    ]),
+  );
+  panel.append(wrap);
+}
+
+/* ------------------------------------------------------------------ */
+/* 比赛                                                                */
+/* ------------------------------------------------------------------ */
+
+function toMatchResult(detail: DetailedMatch, round: number): MatchResult {
+  return {
+    round,
+    homeId: detail.homeId,
+    awayId: detail.awayId,
+    homeGoals: detail.homeGoals,
+    awayGoals: detail.awayGoals,
+    homeXg: detail.stats.xg[0],
+    awayXg: detail.stats.xg[1],
+    scorers: detail.events
+      .filter((event) => event.type === 'goal' && event.playerId && event.teamId)
+      .map((event) => ({
+        playerId: event.playerId as string,
+        teamId: event.teamId as string,
+        minute: event.minute,
+      })),
+  };
+}
+
+function tacticsOf(teamId: string): Tactics {
+  if (state && state.teamId === teamId && state.tactics) return state.tactics;
+  return aiTactics(teamId);
+}
+
+/** AI 球队的固定战术风格：按队名 + 赛季确定性生成，便于赛前分析和克制 */
+function aiTactics(teamId: string): Tactics {
+  const rand = seededRandom(`ai-tactics:${teamId}:${state?.season ?? 1}`);
+  const formations = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2'];
+  const formation = formations[Math.floor(rand() * formations.length)];
+  return {
+    formation,
+    pressing: 35 + Math.floor(rand() * 50),
+    lineHeight: 35 + Math.floor(rand() * 50),
+    tempo: 40 + Math.floor(rand() * 45),
+    width: 40 + Math.floor(rand() * 45),
+    passing: (['short', 'mixed', 'long'] as const)[Math.floor(rand() * 3)],
+  };
+}
+
+/** 把战术滑块归类成一句“主要打法” */
+function styleOf(tactics: Tactics): string {
+  if (tactics.pressing >= 66) return '高位逼抢';
+  if (tactics.pressing <= 40 && tactics.lineHeight <= 45) return '稳守反击';
+  if (tactics.width >= 72) return '两翼齐飞';
+  if (tactics.passing === 'long' || tactics.tempo >= 70) return '长传冲吊';
+  if (tactics.passing === 'short' && tactics.tempo <= 48) return '控球渗透';
+  return '均衡推进';
+}
+
+function lineupOf(teamId: string): string[] | undefined {
+  if (state && state.teamId === teamId && state.lineup && state.lineup.length === 11) return state.lineup;
+  return undefined;
+}
+
+function startMatch(homeId: string, awayId: string): void {
+  if (!state) return;
+  const homeTeam = teamById.get(homeId);
+  const awayTeam = teamById.get(awayId);
+  if (!homeTeam || !awayTeam) return;
+
+  const rand = seededRandom(`m:${state.seed}:${state.season}:${state.round}:${homeId}:${awayId}`);
+  const boosts = userBoosts(homeId, awayId);
+  const engine = createMatch(
+    {
+      teamId: homeId,
+      teamName: homeTeam.name,
+      players: matchPlayers(homeId),
+      tactics: tacticsOf(homeId),
+      lineup: lineupOf(homeId),
+      boosts: boosts.home,
+      support: state.fans,
+    },
+    {
+      teamId: awayId,
+      teamName: awayTeam.name,
+      players: matchPlayers(awayId),
+      tactics: tacticsOf(awayId),
+      lineup: lineupOf(awayId),
+      boosts: boosts.away,
+      support: state.fans,
+    },
+    rand,
+    true,
+    state.teamId,
+    params.get('forcecmd') === '1' ? 1 : 0.35,
+  );
+  playMinutes(engine, 45);
+
+  renderMatch(engine, homeTeam, awayTeam);
+}
+
+function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
+  clear();
+
+  const scoreEl = h('div', { class: 'score', text: '0 - 0' });
+  const minuteEl = h('div', { class: 'minute', text: "0'" });
+
+  app.append(
+    h('div', { class: 'scoreboard' }, [
+      h('div', { class: 'team' }, [badge(homeTeam, 34), h('span', { text: homeTeam.short })]),
+      h('div', {}, [scoreEl, minuteEl]),
+      h('div', { class: 'team' }, [badge(awayTeam, 34), h('span', { text: awayTeam.short })]),
+    ]),
+  );
+
+  const timeline = h('div', { class: 'timeline' });
+  const canvas = h('canvas') as HTMLCanvasElement;
+  const caption = h('div', { class: 'pitch-caption' }, [
+    h('span', { text: '等待关键镜头…' }),
+    h('span', { class: 'muted', text: '黄：进攻方　灰：防守方' }),
+  ]);
+
+  const grid = h('div', { class: 'match-grid' }, [
+    h('div', { class: 'card' }, [
+      h('div', { class: 'card-title', text: '比赛实况' }),
+      timeline,
+    ]),
+    h('div', { class: 'pitch-card' }, [canvas, caption]),
+  ]);
+  app.append(grid);
+
+  const status = h('span', { class: 'muted small', text: '上半场进行中' });
+  const pauseBtn = h('button', { class: 'btn btn-sm', text: '暂停' });
+  const skipBtn = h('button', { class: 'btn btn-sm', text: '跳过全场' });
+  const speeds = [1, 2, 4, 8];
+  const speedBtns: HTMLElement[] = [];
+  const speedGroup = h('div', { class: 'speed-group' });
+  for (const speed of speeds) {
+    const btn = h('button', { class: `btn btn-sm speed-btn${speed === 1 ? ' active' : ''}`, text: `${speed}x` });
+    btn.addEventListener('click', () => {
+      currentSpeed = speed;
+      speedBtns.forEach((item) => item.classList.toggle('active', item === btn));
+    });
+    speedBtns.push(btn);
+    speedGroup.append(btn);
+  }
+
+  const pointsEl = h('span', { class: 'muted small', text: `指挥点 ${engine.decisionsLeft}` });
+  app.append(h('div', { class: 'controls' }, [status, pauseBtn, skipBtn, pointsEl, speedGroup]));
+
+  // 播放状态
+  let phase: 'first' | 'second' = 'first';
+  let index = 0;
+  let playing = true;
+  let currentSpeed = 1;
+  let timer: number | null = null;
+  let finished = false;
+  let halftimePanel: HTMLElement | null = null;
+  let lastDetail: DetailedMatch | null = null;
+
+  function stopTimer(): void {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  function scoreNow(): [number, number] {
+    let home = 0;
+    let away = 0;
+    for (let i = 0; i < index; i++) {
+      const event = engine.events[i];
+      if (event.type !== 'goal') continue;
+      if (event.teamId === homeTeam.id) home += 1;
+      else away += 1;
+    }
+    return [home, away];
+  }
+
+  function updateScore(): void {
+    const [home, away] = scoreNow();
+    scoreEl.textContent = `${home} - ${away}`;
+  }
+
+  function appendEvent(event: MatchEvent): void {
+    const kind =
+      event.type === 'goal'
+        ? ' goal'
+        : event.type === 'halftime' || event.type === 'fulltime'
+          ? ' ' + event.type
+          : event.type === 'substitution'
+            ? ' sub'
+            : '';
+    const row = h('div', { class: `event${kind}`.trim() }, [
+      h('div', { class: 'min', text: `${event.minute}'` }),
+      h('div', { text: event.text ?? '' }),
+    ]);
+    timeline.append(row);
+    timeline.scrollTop = timeline.scrollHeight;
+    minuteEl.textContent = `${event.minute}'`;
+  }
+
+  const captionByKind: Record<string, string> = {
+    counter: '快速反击',
+    through: '直塞打穿防线',
+    cross: '边路传中',
+    longshot: '禁区外远射',
+    setpiece: '定位球',
+  };
+
+  async function showScene(event: MatchEvent): Promise<void> {
+    if (!event.scene) return;
+    caption.firstElementChild!.textContent = `关键镜头 · ${captionByKind[event.scene.kind] ?? ''}`;
+    try {
+      await playScene(canvas, event.scene);
+    } catch (error) {
+      // 动画失败不应该中断比赛，记录后继续
+      console.warn('关键镜头播放失败', error);
+    }
+  }
+
+  function statRow(label: string, left: string | number, right: string | number): HTMLElement {
+    return h('div', { class: 'stats-grid', style: { marginTop: '6px' } }, [
+      h('div', { text: String(left), style: { textAlign: 'right', fontWeight: '650' } }),
+      h('div', { class: 'label', text: label }),
+      h('div', { text: String(right) }),
+    ]);
+  }
+
+  function renderResult(detail: DetailedMatch): void {
+    status.textContent = '比赛结束';
+    pauseBtn.classList.add('hidden');
+    skipBtn.classList.add('hidden');
+
+    const s = detail.stats;
+    app.append(
+      h('div', { class: 'card', style: { marginTop: '14px' } }, [
+        h('div', { class: 'card-title', text: '技术统计' }),
+        statRow('控球率', `${s.possession[0]}%`, `${s.possession[1]}%`),
+        statRow('射门', s.shots[0], s.shots[1]),
+        statRow('射正', s.onTarget[0], s.onTarget[1]),
+        statRow('xG', s.xg[0].toFixed(2), s.xg[1].toFixed(2)),
+        statRow('角球', s.corners[0], s.corners[1]),
+        statRow('扑救', s.saves[0], s.saves[1]),
+        h('div', { style: { display: 'flex', justifyContent: 'center', marginTop: '16px' } }, [
+          h('button', {
+            class: 'btn btn-primary',
+            text: '回到俱乐部',
+            on: { click: () => commitRound(detail) },
+          }),
+        ]),
+      ]),
+    );
+    app.append(
+      h('div', { class: 'card', style: { marginTop: '12px' } }, [
+        h('div', { class: 'card-title', text: '全场事件' }),
+        buildReplayList(detail),
+      ]),
+    );
+  }
+
+  function finish(): void {
+    if (finished) return;
+    finished = true;
+    stopTimer();
+    if (phase === 'first') {
+      playMinutes(engine, engine.lastMinute);
+      phase = 'second';
+    }
+    const detail = finishMatch(engine);
+    lastDetail = detail;
+    halftimePanel?.remove();
+    halftimePanel = null;
+    while (index < detail.events.length) appendEvent(detail.events[index++]);
+    updateScore();
+    renderResult(detail);
+  }
+
+  function showHalftime(): void {
+    playing = false;
+    pauseBtn.classList.add('hidden');
+    status.textContent = '中场休息';
+
+    const panel = h('div', { class: 'card', style: { marginTop: '14px' } });
+    halftimePanel = panel;
+    app.append(panel);
+
+    const mySideIndex = engine.sides.findIndex((side) => side.team.teamId === state?.teamId);
+
+    const refresh = (): void => {
+      panel.replaceChildren();
+      const [home, away] = scoreNow();
+      const stats = getStats(engine);
+
+      panel.append(
+        h('div', { class: 'card-title', text: `中场休息　${homeTeam.short} ${home} - ${away} ${awayTeam.short}` }),
+      );
+      panel.append(statRow('射门', stats.shots[0], stats.shots[1]));
+      panel.append(statRow('xG', stats.xg[0].toFixed(2), stats.xg[1].toFixed(2)));
+
+      if (mySideIndex >= 0 && state) {
+        const mySide = engine.sides[mySideIndex];
+        const squad = squadById.get(state.teamId) ?? [];
+        const bench = squad
+          .filter((player) => !mySide.xi.some((starter) => starter.id === player.id))
+          .filter((player) => !mySide.subbedOff.includes(player.id))
+          .sort((a, b) => b.overall - a.overall);
+
+        panel.append(h('div', { class: 'card-title', text: `换人（已用 ${mySide.subsUsed} / 5）` }));
+        panel.append(
+          h('div', {
+            class: 'muted small',
+            text: '每队最多 5 个换人名额；换下的球员不能再次上场。',
+          }),
+        );
+
+        for (const starter of mySide.xi) {
+          const select = h('select', { class: 'sub-select' }) as HTMLSelectElement;
+          const none = h('option', { text: `不换 · ${starter.name}` }) as HTMLOptionElement;
+          none.value = '';
+          select.append(none);
+          for (const candidate of bench) {
+            const option = h('option', {
+              text: `换下 → ${candidate.name}（${candidate.position} ${Math.round(candidate.overall)}）`,
+            }) as HTMLOptionElement;
+            option.value = candidate.id;
+            select.append(option);
+          }
+          select.disabled = mySide.subsUsed >= 5;
+          select.addEventListener('change', () => {
+            if (!select.value || mySide.subsUsed >= 5) return;
+            if (applySubstitution(engine, mySide.team.teamId, [starter.id], [select.value])) {
+              refresh();
+            }
+          });
+          panel.append(
+            h('div', { class: 'sub-row' }, [
+              h('div', { class: 'sub-name', text: `${starter.position} ${starter.name}` }),
+              select,
+            ]),
+          );
+        }
+
+        panel.append(h('div', { class: 'card-title', text: '半场战术' }));
+        const presetRow = h('div', { class: 'segmented' });
+        const presets: { label: string; tactics: Tactics }[] = [
+          { label: '全线压上', tactics: { ...state.tactics, lineHeight: 85, pressing: 80, tempo: 75 } },
+          { label: '稳守反击', tactics: { ...state.tactics, lineHeight: 30, pressing: 40, tempo: 35 } },
+        ];
+        for (const preset of presets) {
+          const btn = h('button', { class: 'seg-btn', text: preset.label });
+          btn.addEventListener('click', () => {
+            if (!state) return;
+            state.tactics = { ...preset.tactics };
+            applyTactics(engine, state.teamId, state.tactics);
+            persist();
+            toast(`战术已调整为「${preset.label}」`);
+          });
+          presetRow.append(btn);
+        }
+        panel.append(presetRow);
+      }
+
+      panel.append(
+        h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+          h('button', {
+            class: 'btn btn-primary',
+            text: '开始下半场',
+            on: {
+              click: () => {
+                panel.remove();
+                halftimePanel = null;
+                playMinutes(engine, engine.lastMinute);
+                phase = 'second';
+                playing = true;
+                pauseBtn.classList.remove('hidden');
+                status.textContent = '下半场进行中';
+                step();
+              },
+            },
+          }),
+        ]),
+      );
+    };
+
+    refresh();
+  }
+
+  function showDecision(): void {
+    const pending = engine.pending;
+    if (!pending) {
+      step();
+      return;
+    }
+    playing = false;
+    stopTimer();
+    pauseBtn.classList.add('hidden');
+    status.textContent = `第 ${pending.minute} 分钟 · 临场指挥`;
+    minuteEl.textContent = `${pending.minute}'`;
+    pointsEl.textContent = `指挥点 ${engine.decisionsLeft}`;
+
+    const panel = h('div', { class: 'card decision-card', style: { marginTop: '14px' } });
+    panel.append(
+      h('div', { class: 'card-title', text: `临场指挥 · 第 ${pending.minute} 分钟` }),
+      h('div', {
+        class: 'muted',
+        text:
+          pending.side === 'defend'
+            ? `${pending.attackerName} 打出了威胁，你决定怎么防？`
+            : `${pending.attackerName} 的机会，你决定怎么打？`,
+      }),
+    );
+
+    for (const option of decisionOptions(pending)) {
+      panel.append(
+        h('button', {
+          class: 'btn decision-btn',
+          text: `${option.label}　${option.description}`,
+          dataset: { choice: option.id },
+          on: {
+            click: () => {
+              panel.remove();
+              pauseBtn.classList.remove('hidden');
+              resolvePending(engine, option.id);
+              pointsEl.textContent = `指挥点 ${engine.decisionsLeft}`;
+              playing = true;
+              status.textContent = phase === 'first' ? '上半场进行中' : '下半场进行中';
+              step();
+            },
+          },
+        }),
+      );
+    }
+
+    app.append(panel);
+
+    // 调试：&autocmd=hold|press|offside|normal|power|placed 自动选择
+    const auto = params.get('autocmd');
+    if (auto) {
+      setTimeout(() => {
+        const button = panel.querySelector(`[data-choice="${auto}"]`) as HTMLButtonElement | null;
+        button?.click();
+      }, 200);
+    }
+  }
+
+  function step(): void {
+    if (!playing) return;
+    if (index >= engine.events.length) {
+      if (engine.pending) {
+        showDecision();
+        return;
+      }
+      const target = phase === 'first' ? 45 : engine.lastMinute;
+      if (engine.minute < target) {
+        playMinutes(engine, target);
+        if (engine.pending) {
+          showDecision();
+          return;
+        }
+        if (index < engine.events.length) {
+          step();
+          return;
+        }
+      }
+      if (phase === 'first') {
+        showHalftime();
+        return;
+      }
+      finish();
+      return;
+    }
+
+    const event = engine.events[index++];
+    appendEvent(event);
+    updateScore();
+
+    if (event.scene) {
+      stopTimer();
+      status.textContent = '关键镜头…';
+      void showScene(event).then(() => {
+        status.textContent = phase === 'first' ? '上半场进行中' : '下半场进行中';
+        if (playing) timer = window.setTimeout(step, 900 / currentSpeed);
+      });
+      return;
+    }
+
+    timer = window.setTimeout(step, 620 / currentSpeed);
+  }
+
+  pauseBtn.addEventListener('click', () => {
+    playing = !playing;
+    pauseBtn.textContent = playing ? '暂停' : '继续';
+    status.textContent = playing ? '自动播放中' : '已暂停';
+    if (playing) {
+      stopTimer();
+      step();
+    } else {
+      stopTimer();
+    }
+  });
+
+  skipBtn.addEventListener('click', () => {
+    playing = false;
+    stopTimer();
+    // 跳过全场：遇到临场指挥就用默认策略自动处理
+    let guard = 0;
+    while (guard++ < 200) {
+      if (engine.pending) {
+        resolvePending(engine, engine.pending.side === 'defend' ? 'hold' : 'normal');
+        continue;
+      }
+      const target = phase === 'first' ? 45 : engine.lastMinute;
+      if (engine.minute < target) {
+        playMinutes(engine, target);
+        continue;
+      }
+      if (phase === 'first') {
+        phase = 'second';
+        continue;
+      }
+      break;
+    }
+    finish();
+    if (params.get('commit') === '1' && lastDetail) {
+      const detail = lastDetail;
+      setTimeout(() => commitRound(detail), 120);
+    }
+  });
+
+  if (params.get('skip') === '1') {
+    setTimeout(() => skipBtn.click(), 80);
+  }
+
+  // 初始化画布
+  const view = setupCanvas(canvas);
+  drawPitch(view);
+
+  if (params.get('half') === '1') {
+    // 调试：直接跳到中场，方便看半场调整界面
+    while (index < engine.events.length) appendEvent(engine.events[index++]);
+    updateScore();
+    showHalftime();
+    return;
+  }
+
+  step();
+}
+
+function buildReplayList(detail: DetailedMatch): HTMLElement {
+  const list = h('div', { class: 'timeline', style: { maxHeight: '300px' } });
+  for (const event of detail.events) {
+    if (!event.text) continue;
+    const kind = event.type === 'goal' ? ' goal' : '';
+    list.append(
+      h('div', { class: `event${kind}`.trim() }, [
+        h('div', { class: 'min', text: `${event.minute}'` }),
+        h('div', { text: event.text }),
+      ]),
+    );
+  }
+  return list;
+}
+
+/* ------------------------------------------------------------------ */
+/* 结算                                                                */
+/* ------------------------------------------------------------------ */
+
+function commitRound(detail: DetailedMatch): void {
+  if (!state) return;
+
+  const round = state.round;
+  const fixtures = scheduleOf(state.leagueId)[round];
+  const results: MatchResult[] = [toMatchResult(detail, round + 1)];
+
+  for (const [homeId, awayId] of fixtures) {
+    if (homeId === detail.homeId && awayId === detail.awayId) continue;
+    const homeTeam = teamById.get(homeId);
+    const awayTeam = teamById.get(awayId);
+    if (!homeTeam || !awayTeam) continue;
+    const rand = seededRandom(`m:${state.seed}:${state.season}:${round}:${homeId}:${awayId}`);
+    const boosts = userBoosts(homeId, awayId);
+    const other = simulateDetailedMatch(
+      { teamId: homeId, teamName: homeTeam.name, players: matchPlayers(homeId), tactics: tacticsOf(homeId), boosts: boosts.home, support: state.fans },
+      { teamId: awayId, teamName: awayTeam.name, players: matchPlayers(awayId), tactics: tacticsOf(awayId), boosts: boosts.away, support: state.fans },
+      rand,
+      false,
+    );
+    results.push(toMatchResult(other, round + 1));
+  }
+
+  const starters = detail.homeId === state.teamId ? detail.lineups.home : detail.lineups.away;
+  // 记录本场针对指令，供 AI 下一场反制
+  if (state.plan && state.plan.round === state.round && state.plan.picks.length > 0) {
+    state.planHistory.push({ round: state.round, picks: state.plan.picks });
+    state.planHistory = state.planHistory.slice(-8);
+  }
+  // 赛后复盘：分析师到底看准了多少
+  if (state.plan?.trusted && state.plan.round === state.round) {
+    const opponentId = detail.homeId === state.teamId ? detail.awayId : detail.homeId;
+    const actualXI = detail.homeId === state.teamId ? detail.lineups.away : detail.lineups.home;
+    const predicted = state.plan.predictedIds ?? [];
+    const hits = actualXI.filter((id) => predicted.includes(id)).length;
+    const styleOk = state.plan.predictedStyle === styleOf(tacticsOf(opponentId));
+    toast(
+      `情报复盘：首发命中 ${hits}/11，打法判断${styleOk ? '正确' : '错误'}${
+        state.plan.wrong ? '，方案被误导' : ''
+      }`,
+    );
+
+    if (state.plan.analystId) {
+      const rep = (state.analystRep[state.plan.analystId] ??= { correct: 0, wrong: 0, streak: 0 });
+      if (state.plan.wrong) {
+        rep.wrong += 1;
+        rep.streak += 1;
+      } else {
+        rep.correct += 1;
+        rep.streak = 0;
+      }
+      if (rep.streak >= 2) {
+        toast('分析师连续判断失误，董事会建议解雇他');
+      }
+    }
+  }
+  processRoundAftermath(detail);
+  applyWeeklyCycle(starters);
+
+  state.results.push(...results);
+  state.round += 1;
+  state.plan = null;
+  state.scoutMissions = state.scoutMissions.filter((mission) => mission.round >= state.round);
+
+  // 分析师周薪：每轮从预算里扣
+  const analystPayroll = state.analysts.reduce(
+    (sum, id) => sum + (ANALYSTS.find((item) => item.id === id)?.wage ?? 0),
+    0,
+  );
+  if (analystPayroll > 0) {
+    state.budget = Math.round((state.budget - analystPayroll) * 10) / 10;
+    if (state.budget < 0) {
+      state.budget = 0;
+      state.analysts = [];
+      state.scoutMissions = [];
+      toast('预算见底，分析组已经解散');
+    }
+  }
+  // 转会窗关闭或重开时，清掉上一轮的谈判记录
+  if (state.round === 3 || state.round === 18) state.negotiations = {};
+  maybeTriggerEvent();
+  advanceCup(false);
+  rebuildWorld();
+  persist();
+  renderHub('table');
+}
+
+function applyTacticsParams(): void {
+  if (!state) return;
+  const numeric: [string, 'pressing' | 'lineHeight' | 'tempo' | 'width'][] = [
+    ['pressing', 'pressing'],
+    ['line', 'lineHeight'],
+    ['tempo', 'tempo'],
+    ['width', 'width'],
+  ];
+  for (const [param, key] of numeric) {
+    const raw = params.get(param);
+    if (raw === null) continue;
+    const value = Number(raw);
+    if (!Number.isNaN(value)) state.tactics[key] = Math.max(0, Math.min(100, value));
+  }
+
+  const passing = params.get('passing');
+  if (passing === 'short' || passing === 'mixed' || passing === 'long') state.tactics.passing = passing;
+
+  const formation = params.get('formation');
+  if (formation === '4-3-3' || formation === '4-4-2' || formation === '4-2-3-1' || formation === '3-5-2') {
+    state.tactics.formation = formation;
+  }
+
+  const training = params.get('training');
+  if (training === 'recovery' || training === 'fitness' || training === 'attack' || training === 'defense' || training === 'technique') {
+    state.training = training;
+  }
+
+  if (params.get('sign') === '1') {
+    const team = state ? teamById.get(state.teamId) : undefined;
+    const candidates: Player[] = [];
+    for (const players of squadById.values()) {
+      for (const player of players) {
+        if (player.teamId === state?.teamId) continue;
+        const info = askingFor(player);
+        if (info.blocked) continue;
+        if (transferInterest(player, team?.strength ?? 70) === 'refuse') continue;
+        if (info.price <= (state?.budget ?? 0) * 0.9) candidates.push(player);
+      }
+    }
+    candidates.sort((a, b) => askingFor(a).price - askingFor(b).price);
+    if (candidates[0]) submitOffer(candidates[0], askingFor(candidates[0]).price);
+  }
+
+  if (params.get('deal') === '1') {
+    const team = state ? teamById.get(state.teamId) : undefined;
+    const pool: Player[] = [];
+    for (const players of squadById.values()) {
+      for (const player of players) {
+        if (player.teamId === state?.teamId) continue;
+        const info = askingFor(player);
+        if (info.blocked) continue;
+        if (transferInterest(player, team?.strength ?? 70) === 'refuse') continue;
+        // 太便宜的目标没有谈判空间（还价会被四舍五入抹平），演示只挑 2000 万以上
+        if (info.price < 20) continue;
+        if (info.price <= (state?.budget ?? 0)) pool.push(player);
+      }
+    }
+    pool.sort((a, b) => askingFor(b).price - askingFor(a).price);
+    for (const candidate of pool) {
+      const ask = askingFor(candidate).price;
+      const offer = Math.round(ask * 0.88 * 10) / 10;
+      // 只挑一个会触发还价的候选，方便观察谈判界面
+      const probe = createNegotiation(ask, `floor:${candidate.id}`, (teamById.get(candidate.teamId)?.strength ?? 70) >= 82);
+      if (offer >= probe.floor * 0.92 && offer < ask * 0.97) {
+        submitOffer(candidate, offer);
+        break;
+      }
+    }
+  }
+
+  const planParam = params.get('plan');
+  if (planParam && state) {
+    state.plan = {
+      round: state.round,
+      picks: planParam
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => INSTRUCTION_OPTIONS.some((option) => option.id === id)),
+    };
+  }
+
+  const eventParam = params.get('event');
+  if (eventParam && state) {
+    if (eventParam === 'protest') {
+      state.pendingEvent = protestEvent(state.round);
+    } else if (eventParam === 'sponsor') {
+      const team = teamById.get(state.teamId);
+      state.pendingEvent = sponsorEvent(state.round, team?.strength ?? 70, 7);
+    } else if (eventParam === 'locker') {
+      const squad = squadById.get(state.teamId) ?? [];
+      const player = squad[0];
+      if (player) state.pendingEvent = lockerEvent(state.round, player.id, player.name, 0);
+    }
+  }
+
+  const eventOpt = params.get('eventopt');
+  if (eventOpt && state?.pendingEvent) {
+    const option = state.pendingEvent.options.find((item) => item.id === eventOpt);
+    if (option) applyEvent(option);
+  }
+
+  const sortParam = params.get('sort');
+  if (sortParam && ['position', 'overall', 'value', 'age', 'condition'].includes(sortParam)) {
+    squadSort = sortParam as typeof squadSort;
+  }
+
+  const lineupParam = params.get('lineup');
+  if (lineupParam === 'bad' && state) {
+    const squad = squadById.get(state.teamId) ?? [];
+    const slots = FORMATIONS[state.tactics.formation].slots;
+    const best = pickBestXI(squad, slots);
+    state.lineup = [...best].reverse().map((player) => player.id);
+  }
+
+  const negotiateParam = params.get('negotiate');
+  if (negotiateParam === '1' && state) {
+    const team = teamById.get(state.teamId);
+    const target = marketList()
+      .filter(
+        (player) =>
+          !askingFor(player).blocked &&
+          askingFor(player).price <= (state?.budget ?? 0) &&
+          transferInterest(player, team?.strength ?? 70) !== 'refuse',
+      )
+      .sort((a, b) => askingFor(a).price - askingFor(b).price)[0];
+    if (target) {
+      openNegotiation(target);
+      const offerParam = params.get('negoffer');
+      if (offerParam) {
+        window.setTimeout(() => {
+          const input = document.querySelector('.modal-foot input') as HTMLInputElement | null;
+          const button = document.querySelector('.modal-foot .btn-primary') as HTMLButtonElement | null;
+          if (input && button) {
+            input.value = offerParam;
+            button.click();
+          }
+        }, 200);
+      }
+    }
+  }
+
+  const scoutParam = params.get('scout');
+  if (scoutParam === '1' && state) {
+    const leagueSchedule = scheduleOf(state.leagueId);
+    const targetRound = state.round + 1;
+    const targetFixture = leagueSchedule[targetRound]?.find(
+      (pair) => pair[0] === state.teamId || pair[1] === state.teamId,
+    );
+    if (targetFixture) {
+      const opponentId =
+        targetFixture[0] === state.teamId ? targetFixture[1] : targetFixture[0];
+      if (!state.analysts.includes('analyst-3')) state.analysts.push('analyst-3');
+      state.scoutMissions.push({ analystId: 'analyst-3', round: targetRound, opponentId });
+      persist();
+    }
+  }
+
+  const counterParam = params.get('counter');
+  if (counterParam === '1' && state) {
+    const fixture = scheduleOf(state.leagueId)[state.round]?.find(
+      (pair) => pair[0] === state!.teamId || pair[1] === state!.teamId,
+    );
+    if (fixture) {
+      const opponentId = fixture[0] === state.teamId ? fixture[1] : fixture[0];
+      const picks = weaknessesFromXI(xiOf(opponentId)).slice(0, 1);
+      state.planHistory = [
+        { round: state.round - 1, picks },
+        { round: state.round - 2, picks },
+      ];
+    }
+  }
+
+  const repParam = params.get('rep');
+  if (repParam === '1' && state) {
+    state.analystRep['analyst-1'] = { correct: 3, wrong: 2, streak: 1 };
+  }
+
+  const seedParam = params.get('seed');
+  if (seedParam && state) {
+    const value = Number(seedParam);
+    if (!Number.isNaN(value)) state.seed = Math.floor(value);
+  }
+}
+
+/** 调试用：不进入比赛界面，直接快进 N 轮。 */
+function fastForward(rounds: number): void {
+  if (!state) return;
+  const leagueSchedule = scheduleOf(state.leagueId);
+  const totalRounds = leagueSchedule.length;
+  for (let i = 0; i < rounds && state.round < totalRounds; i++) {
+    let userStarters: string[] = [];
+    let userDetail: DetailedMatch | null = null;
+    for (const [homeId, awayId] of leagueSchedule[state.round]) {
+      const homeTeam = teamById.get(homeId);
+      const awayTeam = teamById.get(awayId);
+      if (!homeTeam || !awayTeam) continue;
+      const rand = seededRandom(`m:${state.seed}:${state.season}:${state.round}:${homeId}:${awayId}`);
+      const boosts = userBoosts(homeId, awayId);
+      const detail = simulateDetailedMatch(
+        { teamId: homeId, teamName: homeTeam.name, players: matchPlayers(homeId), tactics: tacticsOf(homeId), boosts: boosts.home, support: state.fans },
+        { teamId: awayId, teamName: awayTeam.name, players: matchPlayers(awayId), tactics: tacticsOf(awayId), boosts: boosts.away, support: state.fans },
+        rand,
+        false,
+      );
+      if (homeId === state.teamId) {
+        userStarters = detail.lineups.home;
+        userDetail = detail;
+      } else if (awayId === state.teamId) {
+        userStarters = detail.lineups.away;
+        userDetail = detail;
+      }
+      state.results.push(toMatchResult(detail, state.round + 1));
+    }
+    if (userDetail) processRoundAftermath(userDetail);
+    applyWeeklyCycle(userStarters);
+    state.round += 1;
+    rebuildWorld();
+  }
+  advanceCup(true);
+  persist();
+}
+
+function renderSeasonEnd(table: TableRow[]): void {
+  if (!state) return;
+  const team = teamById.get(state.teamId);
+  const championRow = table[0];
+  const champion = teamById.get(championRow.teamId);
+  const myIndex = table.findIndex((row) => row.teamId === state!.teamId);
+  const myRow = table[myIndex];
+  const position = myIndex + 1;
+  const evaluation = evaluateBoard(team?.strength ?? 70, position);
+  const sponsorPenalty =
+    state.sponsorDeal && position > state.sponsorDeal.minPosition
+      ? state.sponsorDeal.penalty
+      : 0;
+
+  app.append(
+    h('div', { class: 'final-banner' }, [
+      h('div', { class: 'muted', text: `第 ${state.season} 赛季结束` }),
+      h('div', { class: 'big', text: `${champion?.name ?? ''} 夺冠` }),
+      h('div', {
+        class: 'muted',
+        text: `${championRow.points} 分夺冠 · 你的球队排名第 ${position}，${myRow?.points ?? 0} 分`,
+      }),
+    ]),
+  );
+
+  const evalCard = h('div', { class: 'card' }, [h('div', { class: 'card-title', text: '董事会评价' })]);
+  evalCard.append(
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '赛季目标' }),
+      h('span', { text: evaluation.target }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '最终排名' }),
+      h('span', { text: `第 ${position} 名` }),
+    ]),
+    h('div', {
+      class: `board-result ${evaluation.passed ? 'pass' : 'fail'}`,
+      text: evaluation.passed ? '目标达成' : '目标未达成',
+    }),
+    h('div', { class: 'muted', text: evaluation.comment }),
+  );
+  if (evaluation.passed) {
+    evalCard.append(h('div', { class: 'muted small', text: `新赛季预算 +${evaluation.reward}M` }));
+  }
+  app.append(evalCard);
+
+  // 董事会任务结算
+  const summary = seasonSummary();
+  const missionResults = state.missions.map((mission) => ({
+    mission,
+    meta: missionLabel(
+      mission,
+      mission.rivalId ? (teamById.get(mission.rivalId)?.short ?? '') : '',
+    ),
+    progress: missionProgress(mission, summary),
+  }));
+  const rewardBudget = missionResults
+    .filter((item) => item.progress.done)
+    .reduce((sum, item) => sum + item.mission.rewardBudget, 0);
+  const rewardWage = missionResults
+    .filter((item) => item.progress.done)
+    .reduce((sum, item) => sum + item.mission.rewardWage, 0);
+
+  const missionCard = h('div', { class: 'card' }, [
+    h('div', { class: 'card-title', text: '董事会任务结算' }),
+  ]);
+  for (const item of missionResults) {
+    missionCard.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { text: item.meta.title }),
+        h('span', {
+          class: item.progress.done ? 'mission-pass' : 'mission-fail',
+          text: item.progress.done
+            ? `完成（${item.progress.current}/${item.progress.target}）`
+            : `未完成（${item.progress.current}/${item.progress.target}）`,
+        }),
+      ]),
+    );
+  }
+  missionCard.append(
+    h('div', {
+      class: 'muted small',
+      text: `任务奖励：预算 +${rewardBudget}M · 工资空间 +${rewardWage}M`,
+    }),
+  );
+  if (state.sponsorDeal) {
+    missionCard.append(
+      h('div', {
+        class: sponsorPenalty > 0 ? 'mission-fail' : 'mission-pass',
+        text:
+          sponsorPenalty > 0
+            ? `赞助条款：未进前 ${state.sponsorDeal.minPosition}，赔 ${sponsorPenalty}M`
+            : `赞助条款：达成前 ${state.sponsorDeal.minPosition}，不扣款`,
+      }),
+    );
+  }
+  app.append(missionCard);
+
+  const panel = h('div', { class: 'card' });
+  app.append(panel);
+  renderTableTab(panel, table);
+
+  if (evaluation.sacked) {
+    app.append(
+      h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+        h('button', {
+          class: 'btn btn-primary',
+          text: '被解雇了 —— 重新开始',
+          on: {
+            click: () => {
+              localStorage.removeItem(SAVE_KEY);
+              state = null;
+              renderSetup();
+            },
+          },
+        }),
+      ]),
+    );
+    return;
+  }
+
+  app.append(
+    h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+      h('button', {
+        class: 'btn btn-primary',
+        text: '开始新赛季',
+        on: {
+          click: () => {
+            if (!state) return;
+            state.season += 1;
+            state.round = 0;
+            state.seed = Math.floor(Math.random() * 1_000_000_000);
+            state.results = [];
+            // 夏训：体能回满、伤停清空、士气重置
+            state.condition = {};
+            state.injuries = {};
+            state.injuryTypes = {};
+            state.matchLoad = {};
+            state.suspensions = {};
+            state.yellows = {};
+            state.morale = 60;
+            state.negotiations = {};
+            state.plan = null;
+            state.budget = Math.round(
+              (state.budget + 30 + evaluation.reward + rewardBudget) * 10,
+            ) / 10;
+            state.wageBudget = Math.round((state.wageBudget + rewardWage) * 10) / 10;
+            state.budget = Math.round((state.budget - sponsorPenalty) * 10) / 10;
+            state.sponsorDeal = null;
+            state.pendingEvent = null;
+            state.scoutMissions = [];
+            state.unhappy = [];
+            state.fans = Math.round((state.fans + 60) / 2);
+            if (team) {
+              state.missions = generateMissions(
+                state.seed,
+                state.season,
+                team,
+                TEAMS_BY_LEAGUE[state.leagueId] ?? [],
+                scheduleOf(state.leagueId).length,
+              );
+              state.cup = createCup(
+                state.seed,
+                TEAMS_BY_LEAGUE[state.leagueId] ?? [],
+                state.teamId,
+              );
+              state.pendingCup = false;
+            }
+            rebuildWorld();
+            persist();
+            renderHub('table');
+          },
+        },
+      }),
+      h('button', {
+        class: 'btn',
+        text: '换一支球队',
+        on: {
+          click: () => {
+            localStorage.removeItem(SAVE_KEY);
+            state = null;
+            renderSetup();
+          },
+        },
+      }),
+    ]),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 启动                                                                */
+/* ------------------------------------------------------------------ */
+
+// 调试入口：?team=real-madrid 直接开局；再加 &match=1 直接进第一场
+const params = new URLSearchParams(location.search);
+const demoTeam = params.get('team');
+
+const rogueTeamParam = params.get('rogue');
+const scenarioParam = params.get('scenario');
+
+if (scenarioParam) {
+  rebuildWorld();
+  playScenario(scenarioParam);
+} else if (params.get('scenarios') === '1') {
+  renderScenarioList();
+} else if (rogueTeamParam && teamById.has(rogueTeamParam)) {
+  rebuildWorld();
+  startRogue(rogueTeamParam);
+  if (params.get('play') === '1') playRogueMatch();
+} else if (demoTeam && teamById.has(demoTeam)) {
+  const tab = params.get('tab');
+  const initialTab =
+    tab === 'fixtures' ||
+    tab === 'squad' ||
+    tab === 'scorers' ||
+    tab === 'table' ||
+    tab === 'mission' ||
+    tab === 'cup' ||
+    tab === 'schedule' ||
+    tab === 'tactics' ||
+    tab === 'lineup' ||
+    tab === 'prep' ||
+    tab === 'training' ||
+    tab === 'transfers'
+      ? tab
+      : 'table';
+  startNewGame(demoTeam, initialTab);
+  applyTacticsParams();
+
+  if (params.get('buy') === '1' && state) {
+    const team = teamById.get(state.teamId);
+    const candidates = marketList().filter(
+      (player) => askingFor(player).price <= (state?.budget ?? 0) * 0.5 && transferInterest(player, team?.strength ?? 70) !== 'refuse',
+    );
+    const target = candidates[candidates.length - 1];
+    if (target) completeSign(target, askingFor(target).price, playerWage(target));
+  }
+  if (params.get('sell') === '1' && state) {
+    const squad = [...mySquad()].sort((a, b) => playerValue(a) - playerValue(b));
+    if (squad.length > 16) sellPlayer(squad[0]);
+  }
+  if (params.get('dump') === '1' && state) {
+    const additions = Object.fromEntries(
+      Object.entries(state.worldAdditions)
+        .filter(([, list]) => list.length > 0)
+        .map(([id, list]) => {
+          const present = squadById.get(id) ?? [];
+          return [
+            teamById.get(id)?.short ?? id,
+            list.map((player) => ({ name: player.name, inSquad: present.some((item) => item.id === player.id) })),
+          ];
+        }),
+    );
+    clear();
+    app.append(
+      h('pre', {
+        class: 'mono small',
+        text: JSON.stringify(
+          {
+            team: state.teamId,
+            budget: state.budget,
+            squadSize: mySquad().length,
+            transfersIn: state.transfersIn.map((player) => player.name),
+            worldAdditions: additions,
+            leagueSizes: Object.fromEntries(
+              (TEAMS_BY_LEAGUE[state.leagueId] ?? []).map((team) => [team.short, squadById.get(team.id)?.length ?? 0]),
+            ),
+          },
+          null,
+          2,
+        ),
+      }),
+    );
+  } else if (params.get('rounds')) {
+    fastForward(Number(params.get('rounds')));
+    if (params.get('cupdebug') === '1' && state?.cup) {
+      state.round = CUP_CHECKPOINTS[state.cup.stage];
+      advanceCup(false);
+    }
+    if (params.get('playcup') === '1' && state?.pendingCup) {
+      playCupMatch();
+    } else {
+      renderHub(initialTab);
+    }
+  } else if (params.get('match') === '1') {
+    const fixture = scheduleOf(demoTeam ? (teamById.get(demoTeam)?.leagueId ?? 'laliga') : 'laliga')[0].find(
+      (pair) => pair[0] === demoTeam || pair[1] === demoTeam,
+    );
+    if (fixture) startMatch(fixture[0], fixture[1]);
+  } else {
+    renderHub(initialTab);
+  }
+} else {
+  const leagueParam = params.get('league');
+  if (leagueParam && LEAGUE_BY_ID.has(leagueParam)) setupLeague = leagueParam;
+  state = loadSave();
+  if (state) {
+    rebuildWorld();
+    renderHub('table');
+  } else {
+    renderSetup();
+  }
+}

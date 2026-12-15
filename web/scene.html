@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>战术板测试</title>
+    <link rel="stylesheet" href="/web/style.css" />
+  </head>
+  <body>
+    <div id="app" style="max-width: 760px">
+      <div class="pitch-card">
+        <canvas id="pitch"></canvas>
+        <div class="pitch-caption">
+          <span>关键镜头 · 直塞打穿防线</span>
+          <span class="muted">黄：进攻方　灰：防守方</span>
+        </div>
+      </div>
+    </div>
+    <script type="module">
+      import { playScene } from '/web/pitch.ts';
+
+      const scene = {
+        kind: 'through',
+        ballPath: [
+          { x: 0.4, y: 0.62 },
+          { x: 0.62, y: 0.52 },
+          { x: 0.82, y: 0.46 },
+        ],
+        players: [
+          { teamId: 'a', role: 'attacker', x: 0.4, y: 0.62 },
+          { teamId: 'a', role: 'attacker', x: 0.82, y: 0.46 },
+          { teamId: 'a', role: 'attacker', x: 0.7, y: 0.7 },
+          { teamId: 'a', role: 'attacker', x: 0.9, y: 0.62 },
+          { teamId: 'a', role: 'attacker', x: 0.6, y: 0.36 },
+          { teamId: 'b', role: 'defender', x: 0.58, y: 0.5 },
+          { teamId: 'b', role: 'defender', x: 0.7, y: 0.42 },
+          { teamId: 'b', role: 'defender', x: 0.78, y: 0.56 },
+          { teamId: 'b', role: 'defender', x: 0.86, y: 0.36 },
+          { teamId: 'b', role: 'keeper', x: 0.95, y: 0.5 },
+        ],
+        shot: { x: 0.82, y: 0.46 },
+      };
+
+      playScene(document.getElementById('pitch'), scene);
+    </script>
+  </body>
+</html>

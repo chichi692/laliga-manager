@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { buildLeague, buildWorld } from '../src/data/build.ts';
+import { FORMATIONS } from '../src/domain/tactics.ts';
+import { pickBestXI, rateXI } from '../src/engine/match.ts';
+import { applySubstitution, createMatch } from '../src/engine/match-sim.ts';
+import { createNegotiation, evaluateOffer } from '../src/domain/negotiation.ts';
+import { matchdayDates } from '../src/domain/calendar.ts';
+import { simulateSeason } from '../src/engine/season.ts';
+import { seededRandom } from '../src/domain/rng.ts';
+
+let passed = 0;
+
+function check(name: string, fn: () => void): void {
+  fn();
+  passed += 1;
+  console.log(`✓ ${name}`);
+}
+
+check('96 支球队都至少 20 人', () => {
+  const world = buildWorld();
+  assert.equal(world.length, 96);
+  for (const entry of world) {
+    assert.ok(entry.players.length >= 20, `${entry.team.id} 只有 ${entry.players.length} 人`);
+  }
+});
+
+check('位置适配：客串会明显降低攻防评分', () => {
+  const league = buildLeague();
+  const rm = league.find((entry) => entry.team.id === 'real-madrid');
+  assert.ok(rm);
+  const slots = FORMATIONS['4-3-3'].slots;
+  const best = pickBestXI(rm.players, slots);
+  const natural = rateXI(best);
+  const swapped = [...best];
+  const st = slots.indexOf('ST');
+  const cb = slots.indexOf('CB');
+  [swapped[st], swapped[cb]] = [swapped[cb], swapped[st]];
+  const outOfPosition = rateXI(swapped);
+  assert.ok(outOfPosition.attack < natural.attack - 3, '客串后进攻没有明显下降');
+  assert.ok(outOfPosition.defense < natural.defense - 3, '客串后防守没有明显下降');
+});
+
+check('谈判：按要价直接成交', () => {
+  const state = createNegotiation(100, 'test-accept', false);
+  const result = evaluateOffer(state, 100, 100);
+  assert.equal(result.kind, 'accept');
+});
+
+check('谈判：低球直接谈崩', () => {
+  const state = createNegotiation(100, 'test-lowball', false);
+  const result = evaluateOffer(state, 100, 30);
+  assert.equal(result.kind, 'reject');
+});
+
+check('谈判：还价只降不升', () => {
+  let state = createNegotiation(100, 'test-counter', false);
+  const first = evaluateOffer(state, 100, state.floor + 1);
+  assert.equal(first.kind, 'counter');
+  const counter1 = first.price ?? 0;
+  state = first.state;
+  const second = evaluateOffer(state, 100, Math.max(state.floor + 2, counter1 - 1));
+  if (second.kind === 'counter') {
+    assert.ok((second.price ?? 0) <= counter1, '还价上涨了');
+  }
+});
+
+check('换人：换下不能回场，且最多 5 人', () => {
+  const league = buildLeague();
+  const rm = league.find((entry) => entry.team.id === 'real-madrid');
+  const bar = league.find((entry) => entry.team.id === 'barcelona');
+  assert.ok(rm && bar);
+  const state = createMatch(
+    { teamId: rm.team.id, teamName: rm.team.name, players: rm.players },
+    { teamId: bar.team.id, teamName: bar.team.name, players: bar.players },
+    seededRandom('sub-test'),
+    true,
+  );
+  const side = state.sides[0];
+  const bench = rm.players.filter((player) => !side.xi.some((starter) => starter.id === player.id));
+
+  const out = side.xi[3].id;
+  assert.ok(applySubstitution(state, rm.team.id, [out], [bench[0].id]));
+  assert.equal(applySubstitution(state, rm.team.id, [side.xi[3].id], [out]), false, '换下的球员回场了');
+
+  let used = 1;
+  for (const player of bench.slice(1)) {
+    if (used >= 5) break;
+    const current = side.xi.find((starter) => !bench.some((item) => item.id === starter.id));
+    const benchPlayer = bench.find((item) => item.id === player.id);
+    if (!current || !benchPlayer) continue;
+    if (applySubstitution(state, rm.team.id, [current.id], [benchPlayer.id])) used += 1;
+  }
+  assert.equal(used, 5, '换人名额没有正确封顶');
+  const extra = bench.find((player) => !side.xi.some((starter) => starter.id === player.id));
+  if (extra) {
+    assert.equal(applySubstitution(state, rm.team.id, [side.xi[0].id], [extra.id]), false, '超过 5 人仍能换');
+  }
+});
+
+check('赛程：西甲 38 轮、按时间排序、间隔至少 3 天', () => {
+  const dates = matchdayDates('laliga', 38);
+  assert.equal(dates.length, 38);
+  for (let i = 1; i < dates.length; i++) {
+    const gap = (dates[i].getTime() - dates[i - 1].getTime()) / 86_400_000;
+    assert.ok(gap >= 3, `第 ${i} 轮间隔只有 ${gap} 天`);
+  }
+});
+
+check('赛季平衡：西甲场均进球在 2.2–3.2 之间', () => {
+  const result = simulateSeason(buildLeague(), 1, 7);
+  const goals = result.table.reduce((sum, row) => sum + row.goalsFor, 0);
+  const matches = result.table.reduce((sum, row) => sum + row.played, 0) / 2;
+  const average = goals / matches;
+  assert.ok(average > 2.2 && average < 3.2, `场均进球 ${average.toFixed(2)} 超出范围`);
+});
+
+console.log(`\n${passed} 项回归测试全部通过`);

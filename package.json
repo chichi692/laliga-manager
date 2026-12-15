@@ -1,0 +1,26 @@
+{
+  "name": "laliga-manager",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "西甲经理游戏 — 数据、比赛引擎与浏览器界面",
+  "scripts": {
+    "start": "node server.ts",
+    "sim": "node src/cli/simulate.ts",
+    "world": "node src/cli/world.ts",
+    "check": "node src/cli/simulate.ts --seasons 40",
+    "match": "node src/cli/match.ts",
+    "tactics": "node src/cli/tactics.ts",
+    "subs": "node src/cli/subs.ts",
+    "training": "node src/cli/training.ts",
+    "deal": "node src/cli/negotiation.ts",
+    "prep": "node src/cli/prep.ts",
+    "missions": "node src/cli/missions.ts",
+    "rogue": "node src/cli/rogue.ts",
+    "events": "node src/cli/events.ts",
+    "scenarios": "node src/cli/scenarios.ts",
+    "ratings": "node src/cli/ratings.ts",
+    "validate": "node src/cli/validate.ts",
+    "test": "node tests/regression.ts"
+  }
+}
