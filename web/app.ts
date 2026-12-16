@@ -1144,8 +1144,15 @@ function renderSetup(): void {
   const existing = loadSave();
 
   const hero = h('div', { class: 'hero' }, [
+    h('div', { class: 'hero-badge', text: '⚽' }),
     h('h1', { text: '五大联赛经理' }),
-    h('p', { text: '2026-27 赛季 · 5 大联赛 · 96 队' }),
+    h('p', { text: '2026-27 赛季 · 五大联赛 · 96 队 · 从保级到欧冠' }),
+    h('div', { class: 'hero-tags' }, [
+      h('span', { text: '真实升降级' }),
+      h('span', { text: '转会谈判' }),
+      h('span', { text: '欧冠 / 欧联 / 欧协联' }),
+      h('span', { text: '青训与设施' }),
+    ]),
   ]);
   app.append(hero);
 
@@ -1999,40 +2006,45 @@ function renderHub(
   // 顶栏
   app.append(
     h('div', { class: 'topbar' }, [
-      badge(team, 40),
-      h('div', {}, [
-        h('div', { class: 'title', text: team.name }),
-        h('div', {
-          class: 'muted small',
-          text: `${leagueInfo?.short ?? ''} · 第 ${state.season} 赛季 · 第 ${Math.min(state.round + 1, totalRounds)} / ${totalRounds} 轮`,
+      h('div', { class: 'club-id' }, [
+        badge(team, 40),
+        h('div', {}, [
+          h('div', { class: 'title', text: team.name }),
+          h('div', {
+            class: 'muted small',
+            text: `${leagueInfo?.short ?? ''} · 第 ${state.season} 赛季 · 第 ${Math.min(state.round + 1, totalRounds)} / ${totalRounds} 轮`,
+          }),
+        ]),
+      ]),
+      h('div', { class: 'topbar-stats' }, [
+        h('div', { class: 'small muted', text: objectiveFor(team) }),
+        h('div', { class: 'small muted', text: `预算 ${formatMoney(state.budget)}` }),
+        h('div', { class: 'small muted', text: `工资 ${formatMoney(wageBill())}/${formatMoney(wageBudget())}` }),
+        h('div', { class: 'small muted', text: `士气 ${state.morale}` }),
+        h('div', { class: 'small muted', text: `球迷 ${state.fans}` }),
+        h('div', { class: 'small muted', text: `董事会 ${state.boardConfidence}` }),
+        h('div', { class: 'small muted', text: `声望 ${Math.round(state.managerReputation)}` }),
+        h('div', { class: 'small muted', text: `排名 ${myPosition || '—'} · ${myRow?.points ?? 0} 分` }),
+      ]),
+      h('div', { class: 'topbar-actions' }, [
+        h('button', {
+          class: 'btn btn-ghost btn-sm',
+          text: '菜单',
+          on: { click: () => openGameMenu() },
+        }),
+        h('button', {
+          class: 'btn btn-ghost btn-sm',
+          text: '重新开始',
+          on: {
+            click: () => {
+              if (!confirm('确定要放弃当前赛季吗？')) return;
+              clearActiveSave();
+              state = null;
+              renderSetup();
+            },
+          },
         }),
       ]),
-      h('div', { class: 'spacer' }),
-      h('div', { class: 'small muted', text: objectiveFor(team) }),
-      h('div', { class: 'small muted', text: `预算 ${formatMoney(state.budget)}` }),
-      h('div', { class: 'small muted', text: `工资 ${formatMoney(wageBill())}/${formatMoney(wageBudget())}` }),
-      h('div', { class: 'small muted', text: `士气 ${state.morale}` }),
-      h('div', { class: 'small muted', text: `球迷 ${state.fans}` }),
-      h('div', { class: 'small muted', text: `董事会 ${state.boardConfidence}` }),
-      h('div', { class: 'small muted', text: `声望 ${Math.round(state.managerReputation)}` }),
-      h('div', { class: 'small muted', text: `排名 ${myPosition || '—'} · ${myRow?.points ?? 0} 分` }),
-      h('button', {
-        class: 'btn btn-ghost btn-sm',
-        text: '菜单',
-        on: { click: () => openGameMenu() },
-      }),
-      h('button', {
-        class: 'btn btn-ghost btn-sm',
-        text: '重新开始',
-        on: {
-          click: () => {
-            if (!confirm('确定要放弃当前赛季吗？')) return;
-            clearActiveSave();
-            state = null;
-            renderSetup();
-          },
-        },
-      }),
     ]),
   );
 
@@ -2076,18 +2088,29 @@ function renderHub(
     const opponentId = isHome ? fixture[1] : fixture[0];
     const opponent = teamById.get(opponentId);
     app.append(
-      h('div', { class: 'card' }, [
-        h('div', { class: 'card-title', text: `第 ${state.round + 1} 轮` }),
-        h('div', { class: 'next-match' }, [
-          h('div', { class: 'fixture' }, [
-            isHome ? badge(team, 44) : badge(opponent as Team, 44),
-            h('div', {}, [
-              h('div', {
-                text: `${isHome ? team.name : (opponent?.name ?? '')} vs ${isHome ? (opponent?.name ?? '') : team.name}`,
-              }),
-              h('div', { class: 'muted small', text: isHome ? '主场' : '客场' }),
-            ]),
+      h('div', { class: 'card match-card' }, [
+        h('div', { class: 'match-meta' }, [
+          h('span', { text: `第 ${state.round + 1} 轮` }),
+          h('span', { text: isHome ? '主场' : '客场' }),
+          h('span', { text: opponent?.stadium ?? '' }),
+        ]),
+        h('div', { class: 'match-poster' }, [
+          h('div', { class: 'poster-side' }, [
+            badge(team, 56),
+            h('div', { class: 'poster-name', text: team.name }),
+            h('div', { class: 'muted small', text: isHome ? '主场' : '客场' }),
           ]),
+          h('div', { class: 'poster-vs' }, [
+            h('span', { text: 'VS' }),
+            h('div', { class: 'poster-round', text: state.tactics.formation }),
+          ]),
+          h('div', { class: 'poster-side' }, [
+            opponent ? badge(opponent, 56) : h('span'),
+            h('div', { class: 'poster-name', text: opponent?.name ?? '' }),
+            h('div', { class: 'muted small', text: `强度 ${opponent?.strength ?? '—'}` }),
+          ]),
+        ]),
+        h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
           h('button', {
             class: 'btn btn-primary',
             text: '开始比赛',
@@ -2125,30 +2148,32 @@ function renderHub(
   }
 
   // 标签页
-  const tabs: { key: typeof tab; label: string }[] = [
-    { key: 'table', label: '积分榜' },
-    { key: 'mission', label: '任务' },
-    { key: 'cup', label: '杯赛' },
-    { key: 'europe', label: '欧战' },
-    { key: 'schedule', label: '日程' },
-    { key: 'fixtures', label: '赛程' },
-    { key: 'squad', label: '阵容' },
-    { key: 'lineup', label: '首发' },
-    { key: 'prep', label: '备战' },
-    { key: 'tactics', label: '战术' },
-    { key: 'training', label: '训练' },
-    { key: 'transfers', label: '转会' },
-    { key: 'scorers', label: '射手榜' },
-    { key: 'history', label: '队史' },
+  const tabs: { key: typeof tab; label: string; icon: string }[] = [
+    { key: 'table', label: '积分榜', icon: '🏆' },
+    { key: 'mission', label: '任务', icon: '🎯' },
+    { key: 'cup', label: '杯赛', icon: '🏅' },
+    { key: 'europe', label: '欧战', icon: '⭐' },
+    { key: 'schedule', label: '日程', icon: '📅' },
+    { key: 'fixtures', label: '赛程', icon: '🗓️' },
+    { key: 'squad', label: '阵容', icon: '👥' },
+    { key: 'lineup', label: '首发', icon: '📋' },
+    { key: 'prep', label: '备战', icon: '🔎' },
+    { key: 'tactics', label: '战术', icon: '♟️' },
+    { key: 'training', label: '训练', icon: '💪' },
+    { key: 'transfers', label: '转会', icon: '💰' },
+    { key: 'scorers', label: '射手榜', icon: '⚽' },
+    { key: 'history', label: '队史', icon: '📜' },
   ];
   const tabBar = h('div', { class: 'tabs' });
   for (const item of tabs) {
     tabBar.append(
       h('button', {
         class: `tab${item.key === tab ? ' active' : ''}`,
-        text: item.label,
         on: { click: () => renderHub(item.key) },
-      }),
+      }, [
+        h('span', { class: 'tab-icon', text: item.icon }),
+        h('span', { text: item.label }),
+      ]),
     );
   }
   app.append(tabBar);
