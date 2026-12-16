@@ -362,6 +362,7 @@ node src/cli/simulate.ts --league bundesliga --seasons 40   # 德甲 40 赛季�
 
 - 训练场：每级让年轻球员成长概率 +5%
 - 医疗中心：每级提高恢复速度，并降低受伤概率
+- 球场：每级扩建 6000 个座位，直接提高门票收入
 - 升级费用 25M 起，逐级递增，从转会预算扣除
 
 ![日程](docs/schedule.png)

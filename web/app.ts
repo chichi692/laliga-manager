@@ -566,7 +566,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 34) return null;
+    if (parsed.version < 1 || parsed.version > 35) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -642,13 +642,14 @@ function loadSave(): SaveState | null {
     if (!parsed.achievements) parsed.achievements = {};
     if (!parsed.seasonGoals) parsed.seasonGoals = {};
     if (!parsed.injuryHistory) parsed.injuryHistory = [];
-    if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1 };
+    if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1, stadium: 1 };
+    if (!parsed.facilities.stadium) parsed.facilities.stadium = 1;
     if (!parsed.loans) parsed.loans = [];
     if (parsed.managerReputation === undefined) parsed.managerReputation = 50;
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 34;
+    parsed.version = 35;
     return parsed;
   } catch {
     return null;
@@ -1323,7 +1324,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     achievements: {},
     seasonGoals: {},
     injuryHistory: [],
-    facilities: { training: 1, medical: 1 },
+    facilities: { training: 1, medical: 1, stadium: 1 },
     loans: [],
     managerReputation: 50,
     lastRatings: {},
@@ -2459,12 +2460,18 @@ function renderTrainingTab(panel: HTMLElement, team: Team): void {
 
   panel.append(h('div', { class: 'card-title', text: '训练设施' }));
   const facilityInfo = [
-    { key: 'training' as const, name: '训练场', desc: '年轻球员成长概率每级 +5%' },
-    { key: 'medical' as const, name: '医疗中心', desc: '恢复更快、受伤概率更低' },
+    { key: 'training' as const, name: '训练场', desc: '年轻球员成长概率每级 +5%', base: 15 },
+    { key: 'medical' as const, name: '医疗中心', desc: '恢复更快、受伤概率更低', base: 15 },
+    {
+      key: 'stadium' as const,
+      name: '球场',
+      desc: `扩建看台（当前 ${stadiumCapacity(teamById.get(state.teamId)!).toLocaleString('en-US')} 座）`,
+      base: 40,
+    },
   ];
   for (const item of facilityInfo) {
     const level = state.facilities[item.key];
-    const cost = 15 + level * 10;
+    const cost = item.base + level * 10;
     const button = h('button', {
       class: 'btn btn-sm',
       text: level >= 5 ? '已满级' : '升级',
@@ -5169,9 +5176,10 @@ function conditionsFor(homeId: string, awayId: string): MatchConditions {
 }
 
 /** 主场门票收入（百万欧元）：容量按球队强度估算，上座率跟球迷支持度走 */
-/** 球场容量：按球队强度估算 */
+/** 球场容量：按球队强度估算，球场等级每级 +6000 座 */
 function stadiumCapacity(team: Team): number {
-  return 12000 + team.strength * 500;
+  const level = state?.facilities.stadium ?? 1;
+  return 12000 + team.strength * 500 + (level - 1) * 6000;
 }
 
 /** 主场门票收入（百万欧元）：容量 × 上座率 × 票价，对手越强上座越高 */
