@@ -27,7 +27,7 @@ import {
   playMinutes,
   resolvePending,
 } from '../src/engine/match-sim.ts';
-import type { MatchBoosts, MatchState } from '../src/engine/match-sim.ts';
+import type { MatchBoosts, MatchConditions, MatchState } from '../src/engine/match-sim.ts';
 import {
   askingPrice,
   demandedWage,
@@ -1312,6 +1312,7 @@ function simulateCupFixture(match: CupMatch, detailed: boolean): { homeGoals: nu
     },
     rand,
     detailed,
+    conditionsFor(match.homeId, match.awayId),
   );
   return { homeGoals: detail.homeGoals, awayGoals: detail.awayGoals };
 }
@@ -1357,6 +1358,7 @@ function playCupMatch(): void {
     },
     rand,
     true,
+    conditionsFor(match.homeId, match.awayId),
   );
 
   match.homeGoals = detail.homeGoals;
@@ -1524,6 +1526,7 @@ function simulateEuropeFixture(
     },
     rand,
     detailed,
+    conditionsFor(match.homeId, match.awayId),
   );
   return detailed ? detail : { homeGoals: detail.homeGoals, awayGoals: detail.awayGoals };
 }
@@ -3356,6 +3359,19 @@ function renderPrepTab(panel: HTMLElement): void {
   );
 
   const countered = counteredWeaknesses(opponentId);
+  const conditions = conditionsFor(fixture[0], fixture[1]);
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: `本场条件：天气 ${WEATHER_LABELS[conditions.weather]} · 裁判 ${REFEREE_LABELS[conditions.referee]}${
+        conditions.weather === 'rain'
+          ? '（传中效率下降）'
+          : conditions.weather === 'wind'
+            ? '（远射更难）'
+            : ''
+      }`,
+    }),
+  );
   if (countered.length > 0) {
     panel.append(
       h('div', {
@@ -4186,6 +4202,8 @@ function startMatch(homeId: string, awayId: string): void {
     true,
     state.teamId,
     params.get('forcecmd') === '1' ? 1 : 0.35,
+    undefined,
+    conditionsFor(homeId, awayId),
   );
 
   // 难度：只调整 AI 一方的攻防系数
@@ -4468,6 +4486,12 @@ function renderResult(detail: DetailedMatch): void {
     app.append(
       h('div', { class: 'card', style: { marginTop: '14px' } }, [
         h('div', { class: 'card-title', text: '技术统计' }),
+        h('div', {
+          class: 'muted small',
+          text: `天气 ${WEATHER_LABELS[conditionsFor(detail.homeId, detail.awayId).weather]} · 裁判 ${
+            REFEREE_LABELS[conditionsFor(detail.homeId, detail.awayId).referee]
+          }`,
+        }),
         statRow('控球率', `${s.possession[0]}%`, `${s.possession[1]}%`),
         statRow('射门', s.shots[0], s.shots[1]),
         statRow('射正', s.onTarget[0], s.onTarget[1]),
@@ -5047,6 +5071,21 @@ function unlockAchievement(id: string): void {
   toast(`成就解锁：${meta.name}`);
 }
 
+/** 天气与裁判：按比赛确定性生成，赛前可见 */
+const WEATHER_LABELS = { clear: '晴', rain: '雨', wind: '大风', hot: '高温' } as const;
+const REFEREE_LABELS = { lenient: '宽松', normal: '正常', strict: '严格' } as const;
+
+function conditionsFor(homeId: string, awayId: string): MatchConditions {
+  const rand = seededRandom(
+    `conditions:${state?.seed}:${state?.season}:${state?.round}:${homeId}:${awayId}`,
+  );
+  const weather = (['clear', 'clear', 'rain', 'wind', 'hot'] as const)[
+    Math.floor(rand() * 5)
+  ];
+  const referee = rand() < 0.2 ? 'strict' : rand() < 0.3 ? 'lenient' : 'normal';
+  return { weather, referee };
+}
+
 /** 主场门票收入（百万欧元）：容量按球队强度估算，上座率跟球迷支持度走 */
 function gateIncome(team: Team): number {
   const capacity = 18000 + team.strength * 450;
@@ -5074,6 +5113,7 @@ function commitRound(detail: DetailedMatch): void {
       { teamId: awayId, teamName: awayTeam.name, players: matchPlayers(awayId), tactics: tacticsOf(awayId), boosts: boosts.away, support: state.fans },
       rand,
       false,
+      conditionsFor(homeId, awayId),
     );
     results.push(toMatchResult(other, round + 1));
   }
@@ -5451,6 +5491,7 @@ function fastForward(rounds: number): void {
         { teamId: awayId, teamName: awayTeam.name, players: matchPlayers(awayId), tactics: tacticsOf(awayId), boosts: boosts.away, support: state.fans },
         rand,
         false,
+        conditionsFor(homeId, awayId),
       );
       if (homeId === state.teamId) {
         userStarters = detail.lineups.home;

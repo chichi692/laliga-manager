@@ -129,6 +129,25 @@ check('比赛内会出现伤病或红牌事件', () => {
   assert.ok(found > 0, '30 场里一次伤病/红牌都没有');
 });
 
+check('天气与裁判条件会写入比赛', () => {
+  const league = buildLeague();
+  const rm = league.find((entry) => entry.team.id === 'real-madrid');
+  const bar = league.find((entry) => entry.team.id === 'barcelona');
+  assert.ok(rm && bar);
+  const state = createMatch(
+    { teamId: rm.team.id, teamName: rm.team.name, players: rm.players },
+    { teamId: bar.team.id, teamName: bar.team.name, players: bar.players },
+    seededRandom('conditions-test'),
+    false,
+    undefined,
+    0.35,
+    undefined,
+    { weather: 'rain', referee: 'strict' },
+  );
+  assert.equal(state.conditions.weather, 'rain');
+  assert.equal(state.conditions.referee, 'strict');
+});
+
 check('2026-27 联赛结构与升降级', () => {
   assert.equal(TEAMS_BY_LEAGUE.pl.length, 20);
   assert.equal(TEAMS_BY_LEAGUE.laliga.length, 20);

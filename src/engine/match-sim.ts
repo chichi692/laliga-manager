@@ -104,6 +104,14 @@ export interface PendingDecision {
   attackerName: string;
 }
 
+export type Weather = 'clear' | 'rain' | 'wind' | 'hot';
+export type Referee = 'lenient' | 'normal' | 'strict';
+
+export interface MatchConditions {
+  weather: Weather;
+  referee: Referee;
+}
+
 export interface MatchState {
   sides: [SideState, SideState];
   events: MatchEvent[];
@@ -113,6 +121,7 @@ export interface MatchState {
   detailed: boolean;
   finished: boolean;
   rand: () => number;
+  conditions: MatchConditions;
   /** 玩家控制的球队；设置后关键机会会暂停等待指挥 */
   controlledTeamId?: string;
   /** 本场剩余指挥点 */
@@ -408,6 +417,7 @@ export function createMatch(
   controlledTeamId?: string,
   decisionRate = 0.35,
   setup?: MatchSetup,
+  conditions: MatchConditions = { weather: 'clear', referee: 'normal' },
 ): MatchState {
   const homeTactics = home.tactics ?? DEFAULT_TACTICS;
   const awayTactics = away.tactics ?? DEFAULT_TACTICS;
@@ -462,6 +472,7 @@ export function createMatch(
     detailed,
     finished: false,
     rand,
+    conditions,
     controlledTeamId,
     decisionsLeft: controlledTeamId ? 5 : 0,
     decisionRate,
@@ -510,8 +521,15 @@ function pushEvent(state: MatchState, event: MatchEvent): void {
 function simulateMinute(state: MatchState, minute: number, rand: () => number): void {
   const { sides, homeShare } = state;
 
-  // 黄牌
-  if (rand() < 0.016) {
+  // 黄牌（裁判尺度影响出牌频率）
+  const cardRate =
+    0.016 *
+    (state.conditions.referee === 'strict'
+      ? 1.6
+      : state.conditions.referee === 'lenient'
+        ? 0.6
+        : 1);
+  if (rand() < cardRate) {
     const side = sides[rand() < homeShare ? 0 : 1];
     const offender = weightedPick(
       rand,
@@ -615,6 +633,14 @@ function simulateMinute(state: MatchState, minute: number, rand: () => number): 
   xg *= Math.pow(shooter.attributes.finishing / 75, 0.45);
   xg *= Math.pow(75 / Math.max(1, keeper.attributes.positioning), 0.3);
   xg *= attacker.isHome ? 1.05 : 0.97;
+  // 天气影响
+  if (state.conditions.weather === 'rain') {
+    xg *= kind === 'cross' ? 0.84 : 0.94;
+  } else if (state.conditions.weather === 'wind') {
+    xg *= kind === 'longshot' ? 0.88 : 0.96;
+  } else if (state.conditions.weather === 'hot') {
+    xg *= 0.97;
+  }
   xg *= 0.9 + rand() * 0.2;
   xg = clamp(xg, 0.02, 0.75);
 
@@ -994,8 +1020,9 @@ export function simulateDetailedMatch(
   away: SimTeam,
   rand: () => number,
   detailed = true,
+  conditions?: MatchConditions,
 ): DetailedMatch {
-  const state = createMatch(home, away, rand, detailed);
+  const state = createMatch(home, away, rand, detailed, undefined, 0.35, undefined, conditions);
   playMinutes(state, state.lastMinute);
   return finishMatch(state);
 }
