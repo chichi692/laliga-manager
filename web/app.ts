@@ -101,8 +101,22 @@ import type {
  */
 
 const SAVE_KEY = 'laliga-manager-v1';
+const SAVE_BACKUP_KEY = 'laliga-manager-v1-backup';
 const app = document.getElementById('app');
 if (!app) throw new Error('缺少 #app');
+
+/** 优先读主存档；主存档损坏时回退到上一次自动备份 */
+function readSaveCandidate(): string | null {
+  const primary = localStorage.getItem(SAVE_KEY);
+  const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+  if (!primary) return backup;
+  try {
+    JSON.parse(primary);
+    return primary;
+  } catch {
+    return backup;
+  }
+}
 
 /** 清空主容器 */
 function clear(): void {
@@ -378,7 +392,7 @@ function applyWeeklyCycle(starterIds: string[]): void {
 
 function loadSave(): SaveState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = readSaveCandidate();
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
@@ -451,7 +465,154 @@ function loadSave(): SaveState | null {
 
 function persist(): void {
   if (!state) return;
-  localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  try {
+    const previous = localStorage.getItem(SAVE_KEY);
+    if (previous) localStorage.setItem(SAVE_BACKUP_KEY, previous);
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch {
+    toast('存档失败：浏览器存储空间不足');
+  }
+}
+
+/** 导出存档为 JSON 文件 */
+function exportSave(): void {
+  if (!state) return;
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `fm-save-${state.teamId}-s${state.season}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+  toast('存档已导出到下载文件夹');
+}
+
+/** 从 JSON 文件导入存档 */
+function importSaveFile(file: File): void {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result)) as SaveState;
+      if (!parsed.teamId || !teamById.has(parsed.teamId)) throw new Error('不是有效存档');
+      if (typeof parsed.version !== 'number' || parsed.version > 23) {
+        throw new Error('存档版本过新');
+      }
+      state = parsed;
+      rebuildWorld();
+      persist();
+      toast('存档导入成功');
+      renderHub('table');
+    } catch (error) {
+      toast(`导入失败：${(error as Error).message}`);
+    }
+  };
+  reader.readAsText(file);
+}
+
+/** 弹出文件选择器导入存档 */
+function pickSaveFile(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    if (file) importSaveFile(file);
+  });
+  input.click();
+}
+
+function openHelp(): void {
+  const overlay = h('div', { class: 'modal-backdrop' });
+  const modal = h('div', { class: 'modal' });
+  modal.append(
+    h('div', { class: 'modal-head' }, [
+      h('div', { class: 'modal-title', text: '玩法说明' }),
+      h('button', { class: 'modal-close', text: '×', on: { click: () => overlay.remove() } }),
+    ]),
+  );
+
+  const body = h('div', { class: 'modal-body' });
+  const sections: [string, string][] = [
+    ['目标', '带队打联赛：董事会按球队强度给出目标（夺冠 / 前四 / 中游 / 保级）。赛季末按最终排名结算，长期不达标会被解雇。'],
+    ['每周流程', '先看「备战」拿到对手情报并选针对指令，再排「首发」，然后「开始比赛」。比赛里可以临场指挥、换人、半场训话。'],
+    ['比赛怎么分胜负', '每分钟判定一次进攻机会，机会再按 xG 判定进球；90 分钟进球多的一方获胜，相同即平局。阵容评分、战术、主场、体能、士气和备战都会影响机会与 xG。'],
+    ['体能和伤病', '连续首发会累积负荷，体能低容易受伤、表现下降。训练和日程会影响恢复；伤病会显示剩余周数。'],
+    ['转会', '转会窗在赛季前 3 轮和第 19–21 轮。「谈判」会和卖方来回砍价，报价达到要价约 90% 对方才会还价，太低会直接谈崩。'],
+    ['合同与青训', '球员合同 1–4 年，到期前可在转会页续约；不续约赛季末会自由离队。每年青训营出 3 名小将，可免费提拔。'],
+    ['欧战', '联赛前 6 名获得下赛季欧战资格；欧战是 32 队单场淘汰，在第 6/14/22/30/36 轮后推进。'],
+    ['存档', '游戏自动保存在浏览器本地，并保留一份上一版本备份。菜单里可以导出/导入 JSON 存档。'],
+  ];
+  for (const [title, text] of sections) {
+    body.append(
+      h('div', { class: 'help-block' }, [
+        h('div', { class: 'help-title', text: title }),
+        h('div', { class: 'muted small', text }),
+      ]),
+    );
+  }
+  modal.append(body);
+  overlay.append(modal);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) overlay.remove();
+  });
+  document.body.append(overlay);
+}
+
+function openGameMenu(): void {
+  const overlay = h('div', { class: 'modal-backdrop' });
+  const modal = h('div', { class: 'modal' });
+  const fileInput = h('input') as HTMLInputElement;
+  fileInput.type = 'file';
+  fileInput.accept = '.json,application/json';
+  fileInput.style.display = 'none';
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (file) {
+      overlay.remove();
+      importSaveFile(file);
+    }
+  });
+
+  modal.append(
+    h('div', { class: 'modal-head' }, [
+      h('div', { class: 'modal-title', text: '菜单' }),
+      h('button', { class: 'modal-close', text: '×', on: { click: () => overlay.remove() } }),
+    ]),
+    h('div', { class: 'menu-list' }, [
+      h('button', { class: 'btn', text: '继续游戏', on: { click: () => overlay.remove() } }),
+      h('button', {
+        class: 'btn',
+        text: '玩法说明',
+        on: {
+          click: () => {
+            overlay.remove();
+            openHelp();
+          },
+        },
+      }),
+      h('button', { class: 'btn', text: '导出存档', on: { click: () => exportSave() } }),
+      h('button', { class: 'btn', text: '导入存档', on: { click: () => fileInput.click() } }),
+      h('button', {
+        class: 'btn btn-ghost',
+        text: '返回主菜单',
+        on: {
+          click: () => {
+            persist();
+            overlay.remove();
+            state = null;
+            renderSetup();
+          },
+        },
+      }),
+    ]),
+    fileInput,
+  );
+
+  overlay.append(modal);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) overlay.remove();
+  });
+  document.body.append(overlay);
 }
 
 /* ------------------------------------------------------------------ */
@@ -538,6 +699,13 @@ function renderSetup(): void {
     h('p', { text: '2026-27 赛季 · 5 大联赛 · 96 队' }),
   ]);
   app.append(hero);
+
+  app.append(
+    h('div', { class: 'controls' }, [
+      h('button', { class: 'btn btn-sm', text: '玩法说明', on: { click: () => openHelp() } }),
+      h('button', { class: 'btn btn-sm', text: '导入存档', on: { click: () => pickSaveFile() } }),
+    ]),
+  );
 
   if (existing) {
     const team = teamById.get(existing.teamId);
@@ -1272,6 +1440,11 @@ function renderHub(
       h('div', { class: 'small muted', text: `士气 ${state.morale}` }),
       h('div', { class: 'small muted', text: `球迷 ${state.fans}` }),
       h('div', { class: 'small muted', text: `排名 ${myPosition || '—'} · ${myRow?.points ?? 0} 分` }),
+      h('button', {
+        class: 'btn btn-ghost btn-sm',
+        text: '菜单',
+        on: { click: () => openGameMenu() },
+      }),
       h('button', {
         class: 'btn btn-ghost btn-sm',
         text: '重新开始',
@@ -4834,4 +5007,12 @@ if (scenarioParam) {
   } else {
     renderSetup();
   }
+}
+
+// 调试：&menu=1 / &help=1 直接打开对应弹窗
+if (params.get('menu') === '1') {
+  setTimeout(() => openGameMenu(), 300);
+}
+if (params.get('help') === '1') {
+  setTimeout(() => openHelp(), 300);
 }
