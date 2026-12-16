@@ -100,6 +100,8 @@ export interface SaveState {
   freeAgents: Player[];
   /** 青训营球员 */
   youth: Player[];
+  /** 年轻球员潜力上限（能力评分） */
+  potential: Record<string, number>;
   /** 上一场球员评分 */
   lastRatings: Record<string, number>;
   /** 上一场最佳球员 */

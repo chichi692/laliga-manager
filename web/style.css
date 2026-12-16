@@ -1959,3 +1959,91 @@ table tbody tr:hover {
   display: flex;
   gap: 6px;
 }
+
+/* ---------- 移动端适配 ---------- */
+
+@media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .topbar .spacer {
+    display: none;
+  }
+
+  .tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: thin;
+  }
+
+  .tab {
+    white-space: nowrap;
+  }
+
+  .scoreboard {
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+  }
+
+  .team-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  .formation-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .board-row {
+    flex-wrap: wrap;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  .contract-row {
+    flex-wrap: wrap;
+  }
+
+  .contract-fee {
+    margin-left: 0;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: 92vh;
+  }
+
+  .stat-grid,
+  .stats-grid {
+    grid-template-columns: 1fr 70px 1fr;
+  }
+}
+
+/* 窄屏防溢出 */
+body {
+  overflow-x: hidden;
+}
+
+.modal {
+  max-width: calc(100vw - 28px);
+}
+
+@media (max-width: 900px) {
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .topbar .small.muted {
+    font-size: 11px;
+  }
+}

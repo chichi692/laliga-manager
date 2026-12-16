@@ -435,8 +435,22 @@ function applyWeeklyCycle(starterIds: string[]): void {
   const rand = seededRandom(`train:${state.seed}:${state.season}:${state.round}`);
   for (const player of squad) {
     const outcome = trainPlayer(player, state.training, rand);
-    if (outcome.gains.length + outcome.declines.length > 0) {
-      state.playerEdits[player.id] = outcome.attributes;
+    let attributes = outcome.attributes;
+    let grew = outcome.gains.length + outcome.declines.length > 0;
+
+    // 年轻球员额外成长：上限由潜力决定
+    const potential = state.potential[player.id];
+    if (potential && player.age <= 21 && player.overall < potential && rand() < 0.45) {
+      attributes = { ...attributes };
+      for (let i = 0; i < 2; i++) {
+        const key = ATTRIBUTE_KEYS[Math.floor(rand() * ATTRIBUTE_KEYS.length)];
+        attributes[key] = Math.min(99, attributes[key] + 1);
+      }
+      grew = true;
+    }
+
+    if (grew) {
+      state.playerEdits[player.id] = attributes;
     }
   }
 }
@@ -452,7 +466,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 23) return null;
+    if (parsed.version < 1 || parsed.version > 24) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -508,10 +522,11 @@ function loadSave(): SaveState | null {
     if (parsed.pendingEurope === undefined) parsed.pendingEurope = false;
     if (!parsed.worldTables) parsed.worldTables = {};
     if (!parsed.youth) parsed.youth = [];
+    if (!parsed.potential) parsed.potential = {};
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 23;
+    parsed.version = 24;
     return parsed;
   } catch {
     return null;
@@ -1182,6 +1197,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     pendingEurope: false,
     worldTables: {},
     youth: [],
+    potential: {},
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -2719,7 +2735,7 @@ function generateYouth(team: Team): Player[] {
       );
     }
 
-    players.push({
+    const youthPlayer: Player = {
       id: `youth:${team.id}:${state?.season ?? 1}:${i}`,
       name: seed[0],
       position,
@@ -2727,7 +2743,10 @@ function generateYouth(team: Team): Player[] {
       teamId: team.id,
       attributes,
       overall: Math.round(weightedOverall(position, attributes)),
-    });
+    };
+    const potential = Math.min(90, Math.round(youthPlayer.overall + 14 + rand() * 16));
+    if (state) state.potential[youthPlayer.id] = potential;
+    players.push(youthPlayer);
   }
 
   return players;
@@ -2773,7 +2792,7 @@ function renderYouthSection(panel: HTMLElement): void {
         h('span', { class: 'contract-name', text: player.name }),
         h('span', {
           class: 'muted small',
-          text: `${player.position} · ${player.age} 岁 · 能力 ${Math.round(player.overall)}`,
+          text: `${player.position} · ${player.age} 岁 · 能力 ${Math.round(player.overall)} · 潜力 ${state.potential[player.id] ?? '—'}`,
         }),
         h('span', { class: 'contract-fee', text: `年薪 ${formatMoney(playerWage(player))}` }),
         h('button', {
@@ -4114,6 +4133,79 @@ function computeMatchRatings(
   return rows;
 }
 
+/** 赛后新闻发布会：一次三选一，影响士气与球迷 */
+function renderPressConference(panel: HTMLElement, detail: DetailedMatch): void {
+  if (!state) return;
+  const userIsHome = detail.homeId === state.teamId;
+  const scored = userIsHome ? detail.homeGoals : detail.awayGoals;
+  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
+  const outcome = scored > conceded ? 'win' : scored === conceded ? 'draw' : 'loss';
+  const motm = state.lastMotm ? playerById.get(state.lastMotm)?.name : undefined;
+
+  interface Talk {
+    question: string;
+    options: { label: string; morale: number; fans: number; reply: string }[];
+  }
+
+  const byOutcome: Record<string, Talk> = {
+    win: {
+      question: motm ? `这场胜利，你怎么评价${motm}的表现？` : '这场胜利的关键是什么？',
+      options: [
+        { label: '把功劳给球员', morale: 4, fans: 1, reply: '球员执行得很好，胜利属于更衣室。' },
+        { label: '强调战术准备', morale: 1, fans: 3, reply: '我们赛前把对手研究透了，计划奏效。' },
+        { label: '提醒别得意', morale: -1, fans: 1, reply: '一场球而已，下一场才是关键。' },
+      ],
+    },
+    draw: {
+      question: '只拿一分，问题出在哪？',
+      options: [
+        { label: '球员太疲劳', morale: 2, fans: -1, reply: '连续作战，体能确实到了极限。' },
+        { label: '运气不在我们这边', morale: -1, fans: 2, reply: '机会都创造出来了，只是没进。' },
+        { label: '责任在我', morale: 3, fans: 0, reply: '调整太慢，这是我的问题。' },
+      ],
+    },
+    loss: {
+      question: '输球之后，你想对球迷说什么？',
+      options: [
+        { label: '保护球员', morale: 3, fans: -2, reply: '球员已经拼尽全力，责任不在他们。' },
+        { label: '公开批评表现', morale: -4, fans: 3, reply: '这种表现配不上这身球衣。' },
+        { label: '向球迷道歉', morale: -1, fans: 4, reply: '对不起远道而来的球迷，我们会改。' },
+      ],
+    },
+  };
+
+  const talk = byOutcome[outcome];
+  const card = h('div', { class: 'card', style: { marginTop: '12px' } }, [
+    h('div', { class: 'card-title', text: '赛后新闻发布会' }),
+  ]);
+  const body = h('div', { class: 'muted', text: talk.question });
+  card.append(body);
+
+  for (const option of talk.options) {
+    card.append(
+      h('button', {
+        class: 'btn decision-btn',
+        text: `${option.label}　（士气 ${option.morale >= 0 ? '+' : ''}${option.morale} · 球迷 ${option.fans >= 0 ? '+' : ''}${option.fans}）`,
+        on: {
+          click: () => {
+            if (!state) return;
+            state.morale = Math.max(0, Math.min(100, state.morale + option.morale));
+            state.fans = Math.max(0, Math.min(100, state.fans + option.fans));
+            persist();
+            body.textContent = `你：${option.reply}`;
+            card.replaceChildren(
+              h('div', { class: 'card-title', text: '赛后新闻发布会' }),
+              h('div', { class: 'muted', text: `你：${option.reply}` }),
+              h('div', { class: 'muted small', text: '发布会结束，球队已返回训练基地。' }),
+            );
+          },
+        },
+      }),
+    );
+  }
+  panel.append(card);
+}
+
 function renderResult(detail: DetailedMatch): void {
     status.textContent = '比赛结束';
     pauseBtn.classList.add('hidden');
@@ -4159,6 +4251,7 @@ function renderResult(detail: DetailedMatch): void {
       }
       app.append(ratingCard);
     }
+    renderPressConference(app, detail);
     app.append(
       h('div', { class: 'card', style: { marginTop: '12px' } }, [
         h('div', { class: 'card-title', text: '全场事件' }),
@@ -5360,3 +5453,4 @@ if (params.get('onboard') === '1') {
 if (params.get('settings') === '1') {
   setTimeout(() => openSettings(), 300);
 }
+
