@@ -2130,3 +2130,8 @@ body {
 .event.var .min {
   color: #fbbf24;
 }
+
+.status-tag.potential {
+  background: rgba(168, 85, 247, 0.16);
+  color: #d8b4fe;
+}

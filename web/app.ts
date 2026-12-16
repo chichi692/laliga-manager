@@ -275,6 +275,21 @@ function contractEnd(player: Player): number {
   return end;
 }
 
+/** 球员潜力：24 岁以下按年龄和当前能力估算，之后不再成长 */
+function potentialFor(player: Player): number {
+  if (!state) return player.overall;
+  const existing = state.potential[player.id];
+  if (existing) return existing;
+  if (player.age > 23) return player.overall;
+  const hash = [...player.id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % 97, 5);
+  const potential = Math.min(
+    95,
+    Math.round(player.overall + Math.max(3, (24 - player.age) * 2 + (hash % 7))),
+  );
+  state.potential[player.id] = potential;
+  return potential;
+}
+
 function rebuildWorld(): void {
   const base = buildWorld();
   const out = new Set(state?.transfersOut ?? []);
@@ -498,8 +513,8 @@ function applyWeeklyCycle(starterIds: string[]): void {
     let grew = outcome.gains.length + outcome.declines.length > 0;
 
     // 年轻球员额外成长：上限由潜力决定
-    const potential = state.potential[player.id];
-    if (potential && player.age <= 21 && player.overall < potential && rand() < 0.45) {
+    const potential = player.age <= 23 ? potentialFor(player) : 0;
+    if (potential && player.overall < potential && rand() < 0.45) {
       attributes = { ...attributes };
       for (let i = 0; i < 2; i++) {
         const key = ATTRIBUTE_KEYS[Math.floor(rand() * ATTRIBUTE_KEYS.length)];
@@ -2235,6 +2250,12 @@ function renderSquadTab(panel: HTMLElement, team: Team): void {
     const lastRating = state?.lastRatings[player.id];
     if (lastRating !== undefined) {
       tags.push(h('span', { class: 'status-tag rating', text: `上场 ${lastRating.toFixed(1)}` }));
+    }
+    if (player.age <= 23) {
+      const potential = potentialFor(player);
+      if (potential > player.overall) {
+        tags.push(h('span', { class: 'status-tag potential', text: `潜力 ${potential}` }));
+      }
     }
 
     const third =
