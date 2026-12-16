@@ -1821,3 +1821,58 @@ table tbody tr:hover {
   border: 1px solid rgba(79, 143, 247, 0.28);
   color: #cfe1ff;
 }
+
+/* ---------- 赛后评分 / 青训 ---------- */
+
+.rating-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+}
+
+.rating-row:first-of-type {
+  border-top: none;
+}
+
+.rating-name {
+  min-width: 110px;
+  font-weight: 600;
+}
+
+.motm-tag {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+
+.rating-badge {
+  margin-left: auto;
+  min-width: 44px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: rgba(148, 175, 214, 0.14);
+  color: #d7e3f4;
+}
+
+.rating-badge.high {
+  background: rgba(45, 216, 116, 0.16);
+  color: #86efac;
+}
+
+.rating-badge.low {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+}
+
+.status-tag.rating {
+  background: rgba(79, 143, 247, 0.14);
+  color: #93c5fd;
+}

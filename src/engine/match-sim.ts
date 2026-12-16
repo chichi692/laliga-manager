@@ -889,6 +889,17 @@ export function applyTactics(state: MatchState, teamId: string, tactics: Tactics
   return true;
 }
 
+/** 半场训话：临时叠加一组系数，立即影响下半场 */
+export function applyTalk(state: MatchState, teamId: string, boosts: Partial<MatchBoosts>): boolean {
+  const side = state.sides.find((item) => item.team.teamId === teamId);
+  if (!side) return false;
+  for (const [key, value] of Object.entries(boosts)) {
+    const typed = key as keyof MatchBoosts;
+    side.boosts[typed] = (side.boosts[typed] ?? 1) * (value as number);
+  }
+  return true;
+}
+
 /** 供界面显示的当前评分。 */
 export function getRatings(state: MatchState): { attack: number; defense: number; control: number; goalkeeper: number }[] {
   return state.sides.map((side) => ({ ...side.rating }));

@@ -3,7 +3,7 @@ import { buildLeague, buildWorld } from '../src/data/build.ts';
 import { TEAMS_BY_LEAGUE } from '../src/data/leagues.ts';
 import { FORMATIONS } from '../src/domain/tactics.ts';
 import { pickBestXI, rateXI } from '../src/engine/match.ts';
-import { applySubstitution, createMatch } from '../src/engine/match-sim.ts';
+import { applySubstitution, applyTalk, createMatch } from '../src/engine/match-sim.ts';
 import { createNegotiation, evaluateOffer } from '../src/domain/negotiation.ts';
 import { matchdayDates } from '../src/domain/calendar.ts';
 import { simulateSeason } from '../src/engine/season.ts';
@@ -75,6 +75,24 @@ check('欧战：32 队打完 5 轮产生冠军', () => {
   assert.equal(europe.stage, 5);
   assert.ok(europe.champion, '没有产生冠军');
   assert.equal(userEuropeMatch(europe, 'real-madrid'), undefined);
+});
+
+check('半场训话会叠加攻防系数', () => {
+  const league = buildLeague();
+  const rm = league.find((entry) => entry.team.id === 'real-madrid');
+  const bar = league.find((entry) => entry.team.id === 'barcelona');
+  assert.ok(rm && bar);
+  const state = createMatch(
+    { teamId: rm.team.id, teamName: rm.team.name, players: rm.players },
+    { teamId: bar.team.id, teamName: bar.team.name, players: bar.players },
+    seededRandom('talk-test'),
+    true,
+  );
+  const side = state.sides[0];
+  const before = side.boosts.chance ?? 1;
+  assert.ok(applyTalk(state, rm.team.id, { chance: 1.05, defenseXg: 0.97 }));
+  assert.ok((side.boosts.chance ?? 1) > before);
+  assert.ok((side.boosts.defenseXg ?? 1) < 1);
 });
 
 check('2026-27 联赛结构与升降级', () => {

@@ -98,6 +98,12 @@ export interface SaveState {
   contracts: Record<string, number>;
   /** 自由球员 */
   freeAgents: Player[];
+  /** 青训营球员 */
+  youth: Player[];
+  /** 上一场球员评分 */
+  lastRatings: Record<string, number>;
+  /** 上一场最佳球员 */
+  lastMotm: string | null;
   /** 伤病剩余周数 */
   injuries: Record<string, number>;
   /** 伤病类型 */

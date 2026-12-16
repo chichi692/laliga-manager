@@ -1,5 +1,6 @@
 import { LEAGUES, LEAGUE_BY_ID, ALL_TEAMS, TEAMS_BY_LEAGUE } from '../src/data/leagues.ts';
 import { buildWorld, weightedOverall } from '../src/data/build.ts';
+import { generateSquad } from '../src/data/generated-squads.ts';
 import { buildSchedule, simulateSeason, sortTable } from '../src/engine/season.ts';
 import { simulateDetailedMatch } from '../src/engine/match-sim.ts';
 import { seededRandom } from '../src/domain/rng.ts';
@@ -14,10 +15,11 @@ import {
 } from '../src/domain/tactics.ts';
 import type { Tactics } from '../src/domain/tactics.ts';
 import { pickBestXI } from '../src/engine/match.ts';
-import { effectiveOverall, positionFit } from '../src/data/positions.ts';
+import { effectiveOverall, positionFit, ATTRIBUTE_PROFILE } from '../src/data/positions.ts';
 import {
   applySubstitution,
   applyTactics,
+  applyTalk,
   createMatch,
   decisionOptions,
   finishMatch,
@@ -381,7 +383,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 22) return null;
+    if (parsed.version < 1 || parsed.version > 23) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -436,8 +438,11 @@ function loadSave(): SaveState | null {
     if (parsed.europe === undefined) parsed.europe = null;
     if (parsed.pendingEurope === undefined) parsed.pendingEurope = false;
     if (!parsed.worldTables) parsed.worldTables = {};
+    if (!parsed.youth) parsed.youth = [];
+    if (!parsed.lastRatings) parsed.lastRatings = {};
+    if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 22;
+    parsed.version = 23;
     return parsed;
   } catch {
     return null;
@@ -684,6 +689,9 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     europe: null,
     pendingEurope: false,
     worldTables: {},
+    youth: [],
+    lastRatings: {},
+    lastMotm: null,
     pendingCup: false,
     training: 'recovery',
     condition: {},
@@ -721,6 +729,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
   );
   state.cup = createCup(state.seed, TEAMS_BY_LEAGUE[team.leagueId] ?? [], teamId);
   state.europe = europeFromStrength(state.seed, teamId);
+  state.youth = generateYouth(team);
   persist();
   renderHub(tab);
 }
@@ -1597,6 +1606,10 @@ function renderSquadTab(panel: HTMLElement, team: Team): void {
       const left = Math.max(0, contractYear - (state?.season ?? 1));
       tags.push(h('span', { class: 'status-tag contract', text: left === 0 ? '合同本赛季到期' : `合同剩 ${left} 年` }));
     }
+    const lastRating = state?.lastRatings[player.id];
+    if (lastRating !== undefined) {
+      tags.push(h('span', { class: 'status-tag rating', text: `上场 ${lastRating.toFixed(1)}` }));
+    }
 
     const third =
       squadSort === 'condition'
@@ -2182,6 +2195,101 @@ function openNegotiation(player: Player): void {
   window.setTimeout(() => input.focus(), 30);
 }
 
+/** 青训营：每年出 3 名 16–19 岁小将，可以免费提拔进一线队 */
+function generateYouth(team: Team): Player[] {
+  const seeds = generateSquad({ ...team, strength: 55 });
+  const rand = seededRandom(`youth:${state?.seed}:${state?.season}:${team.id}`);
+  const positions: Player['position'][] = ['GK', 'CB', 'CM', 'ST'];
+  const usedNames = new Set<string>();
+  const players: Player[] = [];
+
+  for (let i = 0; i < 3; i++) {
+    let seed = seeds[Math.floor(rand() * seeds.length)];
+    let guard = 0;
+    while (usedNames.has(seed[0]) && guard++ < 30) {
+      seed = seeds[Math.floor(rand() * seeds.length)];
+    }
+    usedNames.add(seed[0]);
+
+    const position = positions[i % positions.length];
+    const age = 16 + Math.floor(rand() * 4);
+    const base = 46 + rand() * 10;
+    const attributes = {} as Player['attributes'];
+    for (const key of ATTRIBUTE_KEYS) {
+      const profile = ATTRIBUTE_PROFILE[position][key];
+      attributes[key] = Math.round(
+        Math.max(30, Math.min(74, base + profile + rand() * 6 - 3)),
+      );
+    }
+
+    players.push({
+      id: `youth:${team.id}:${state?.season ?? 1}:${i}`,
+      name: seed[0],
+      position,
+      age,
+      teamId: team.id,
+      attributes,
+      overall: Math.round(weightedOverall(position, attributes)),
+    });
+  }
+
+  return players;
+}
+
+function promoteYouth(player: Player): void {
+  if (!state) return;
+  if (mySquad().length >= 26) {
+    toast('阵容已满（26 人）');
+    return;
+  }
+  const wage = playerWage(player);
+  if (wageBill() + wage > wageBudget()) {
+    toast('工资空间不足');
+    return;
+  }
+  state.youth = state.youth.filter((item) => item.id !== player.id);
+  state.transfersIn.push({ ...player, teamId: state.teamId });
+  state.contracts[player.id] = state.season + 3;
+  state.transferLog.unshift({
+    season: state.season,
+    round: state.round,
+    incoming: true,
+    player: player.name,
+    club: '青训营',
+    fee: 0,
+  });
+  rebuildWorld();
+  persist();
+  toast(`提拔 ${player.name} 进入一线队`);
+  renderHub('transfers');
+}
+
+function renderYouthSection(panel: HTMLElement): void {
+  if (!state || state.youth.length === 0) return;
+  const box = h('div', { class: 'contract-box' }, [
+    h('div', { class: 'card-title', text: '青训营' }),
+    h('div', { class: 'muted small', text: '每年 3 名小将，免费提拔；名额有限，先到先得。' }),
+  ]);
+  for (const player of state.youth) {
+    box.append(
+      h('div', { class: 'contract-row' }, [
+        h('span', { class: 'contract-name', text: player.name }),
+        h('span', {
+          class: 'muted small',
+          text: `${player.position} · ${player.age} 岁 · 能力 ${Math.round(player.overall)}`,
+        }),
+        h('span', { class: 'contract-fee', text: `年薪 ${formatMoney(playerWage(player))}` }),
+        h('button', {
+          class: 'btn btn-sm',
+          text: '提拔',
+          on: { click: () => promoteYouth(player) },
+        }),
+      ]),
+    );
+  }
+  panel.append(box);
+}
+
 function renderTransfersTab(panel: HTMLElement): void {
   if (!state) return;
   const open = transferWindowOpen();
@@ -2221,6 +2329,7 @@ function renderTransfersTab(panel: HTMLElement): void {
   }
 
   renderContractSections(panel);
+  renderYouthSection(panel);
 
   if (!open) {
     panel.append(
@@ -3449,7 +3558,55 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
     ]);
   }
 
-  function renderResult(detail: DetailedMatch): void {
+  /** 赛后评分：进球/助攻/零封/胜负 + 一点随机，评出全场最佳 */
+function computeMatchRatings(
+  detail: DetailedMatch,
+): { player: Player; rating: number; motm: boolean }[] {
+  if (!state) return [];
+  const userIsHome = detail.homeId === state.teamId;
+  const starters = userIsHome ? detail.lineups.home : detail.lineups.away;
+  const userGoals = userIsHome ? detail.homeGoals : detail.awayGoals;
+  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
+  const squad = squadById.get(state.teamId) ?? [];
+
+  const goals = new Map<string, number>();
+  const assists = new Map<string, number>();
+  for (const event of detail.events) {
+    if (event.type !== 'goal' || event.teamId !== state.teamId) continue;
+    if (event.playerId) goals.set(event.playerId, (goals.get(event.playerId) ?? 0) + 1);
+    if (event.assistId) assists.set(event.assistId, (assists.get(event.assistId) ?? 0) + 1);
+  }
+
+  const result = userGoals > conceded ? 1 : userGoals === conceded ? 0 : -1;
+  const rows: { player: Player; rating: number; motm: boolean }[] = [];
+
+  for (const id of starters) {
+    const player = squad.find((item) => item.id === id) ?? playerById.get(id);
+    if (!player) continue;
+    const rand = seededRandom(`rating:${state.seed}:${state.season}:${state.round}:${id}`);
+    let rating = 6.4 + (rand() * 0.6 - 0.3);
+    rating += (goals.get(id) ?? 0) * 0.9 + (assists.get(id) ?? 0) * 0.5;
+    rating += result * 0.4;
+    const defensive = player.position === 'GK' || ['CB', 'LB', 'RB', 'DM'].includes(player.position);
+    if (defensive) rating += conceded === 0 ? 0.5 : -conceded * 0.12;
+    rows.push({
+      player,
+      rating: Math.max(4, Math.min(10, Math.round(rating * 10) / 10)),
+      motm: false,
+    });
+  }
+
+  if (rows.length > 0) {
+    const best = rows.reduce((a, b) => (b.rating > a.rating ? b : a));
+    best.motm = true;
+    state.lastRatings = Object.fromEntries(rows.map((row) => [row.player.id, row.rating]));
+    state.lastMotm = best.player.id;
+    persist();
+  }
+  return rows;
+}
+
+function renderResult(detail: DetailedMatch): void {
     status.textContent = '比赛结束';
     pauseBtn.classList.add('hidden');
     adjustBtn.classList.add('hidden');
@@ -3474,6 +3631,26 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
         ]),
       ]),
     );
+    const ratings = computeMatchRatings(detail);
+    if (ratings.length > 0) {
+      const ratingCard = h('div', { class: 'card', style: { marginTop: '12px' } }, [
+        h('div', { class: 'card-title', text: '球员评分' }),
+      ]);
+      for (const row of [...ratings].sort((a, b) => b.rating - a.rating)) {
+        ratingCard.append(
+          h('div', { class: 'rating-row' }, [
+            h('span', { class: 'rating-name', text: row.player.name }),
+            h('span', { class: 'muted small', text: row.player.position }),
+            row.motm ? h('span', { class: 'motm-tag', text: '全场最佳' }) : h('span'),
+            h('span', {
+              class: `rating-badge${row.rating >= 8 ? ' high' : row.rating < 6 ? ' low' : ''}`,
+              text: row.rating.toFixed(1),
+            }),
+          ]),
+        );
+      }
+      app.append(ratingCard);
+    }
     app.append(
       h('div', { class: 'card', style: { marginTop: '12px' } }, [
         h('div', { class: 'card-title', text: '全场事件' }),
@@ -3583,6 +3760,47 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
           presetRow.append(btn);
         }
         panel.append(presetRow);
+
+        panel.append(h('div', { class: 'card-title', text: '半场训话' }));
+        const talkRow = h('div', { class: 'segmented' });
+        const talkStatus = h('div', { class: 'muted small', text: '训话只生效一次，会影响下半场的攻防系数和士气。' });
+        let talked = false;
+        const talks = [
+          {
+            label: '鼓励',
+            text: '球员们点头，下半场更敢做动作。',
+            boosts: { chance: 1.04 },
+            morale: 4,
+          },
+          {
+            label: '训斥',
+            text: '更衣室安静了，有人憋着一口气。',
+            boosts: { chance: 1.06, defenseXg: 1.04 },
+            morale: -5,
+          },
+          {
+            label: '稳住',
+            text: '先把阵型稳住，别急着压上。',
+            boosts: { defenseXg: 0.96 },
+            morale: 1,
+          },
+        ];
+        for (const talk of talks) {
+          const btn = h('button', { class: 'seg-btn', text: talk.label });
+          btn.addEventListener('click', () => {
+            if (!state || talked) return;
+            talked = true;
+            applyTalk(engine, state.teamId, talk.boosts);
+            state.morale = Math.max(0, Math.min(100, state.morale + talk.morale));
+            persist();
+            talkStatus.textContent = talk.text;
+            for (const child of talkRow.children) {
+              (child as HTMLButtonElement).disabled = true;
+            }
+          });
+          talkRow.append(btn);
+        }
+        panel.append(talkRow, talkStatus);
       }
 
       panel.append(
@@ -4425,6 +4643,7 @@ function renderSeasonEnd(table: TableRow[]): void {
               state.teamId,
             );
             state.pendingEurope = false;
+            state.youth = generateYouth(team);
 
             state.season += 1;
             state.round = 0;
