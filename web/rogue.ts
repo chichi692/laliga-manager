@@ -59,6 +59,8 @@ interface RogueRun {
   log: string[];
   /** 下一场的一次性加成（事件/赌博获得） */
   nextBoosts?: MatchBoosts;
+  /** Boss 战结果，用于收尾判定 */
+  bossResult?: 'win' | 'loss';
 }
 
 let run: RogueRun | null = null;
@@ -71,6 +73,7 @@ let eventText = '';
 let lastResult: { opponent: string; scored: number; conceded: number; home: boolean } | null = null;
 let shopBought = new Set<string>();
 let autoStanceDone = false;
+let debugApplied = false;
 const query = new URLSearchParams(location.search);
 
 function clear(): void {
@@ -506,6 +509,7 @@ function playMatch(stance: 'attack' | 'balanced' | 'defend'): void {
     run.morale = clamp(run.morale + 6);
     addLog(`第 ${run.stage} 天：${userIsHome ? '主场' : '客场'} ${scored}-${conceded} 胜 ${opponentTeam.short}。`);
     if (boss) {
+      run.bossResult = 'win';
       screen = 'end';
     } else {
       draft = draftCards(
@@ -525,6 +529,7 @@ function playMatch(stance: 'attack' | 'balanced' | 'defend'): void {
     run.losses += 1;
     run.morale = clamp(run.morale - 8);
     addLog(`第 ${run.stage} 天：${scored}-${conceded} 负 ${opponentTeam.short}（${run.losses} 败）。`);
+    if (boss) run.bossResult = 'loss';
     screen = run.losses >= 3 ? 'end' : 'result';
   }
 
@@ -545,6 +550,32 @@ export function renderRogueRun(): void {
     renderRogueSetup();
     return;
   }
+
+  // 调试：&roguetest=event|shop|draft|end 直接看对应界面
+  if (!debugApplied && query.get('roguetest')) {
+    const test = query.get('roguetest');
+    debugApplied = true;
+    if (test === 'event') {
+      const event = buildEvent(run.stage, run.seed);
+      eventTitle = event.title;
+      eventText = event.text;
+      eventOptions = event.options;
+      screen = 'event';
+    } else if (test === 'shop') {
+      shop = shopStock(seededRandom(`rogue-shop:${run.seed}:${run.stage}`));
+      shopBought = new Set();
+      screen = 'shop';
+    } else if (test === 'draft') {
+      draft = draftCards(seededRandom(`rogue-draft:${run.seed}:${run.stage}`), run.cards, 3, false);
+      screen = 'draft';
+    } else if (test === 'stance') {
+      screen = 'stance';
+    } else if (test === 'end') {
+      run.losses = 3;
+      screen = 'end';
+    }
+  }
+
   clear();
   const team = ctx.teamById.get(run.teamId);
   if (!team) {
@@ -702,14 +733,12 @@ function renderStance(): void {
 }
 
 function renderEvent(): void {
-  app!.append(
-    h('div', { class: 'card decision-card' }, [
-      h('div', { class: 'card-title', text: eventTitle }),
-      h('div', { class: 'muted', text: eventText }),
-    ]),
-  );
+  const box = h('div', { class: 'card' }, [
+    h('div', { class: 'card-title', text: eventTitle }),
+    h('div', { class: 'muted', text: eventText }),
+  ]);
   for (const option of eventOptions) {
-    app!.append(
+    box.append(
       h('button', {
         class: 'btn decision-btn',
         text: `${option.label}　${option.hint}`,
@@ -722,15 +751,17 @@ function renderEvent(): void {
       }),
     );
   }
+  app!.append(box);
 }
 
 function renderShop(): void {
   if (!run) return;
-  app!.append(h('div', { class: 'card-title', text: `转会市场 · 资金 ${run.credits} 万` }));
+  const box = h('div', { class: 'card' });
+  box.append(h('div', { class: 'card-title', text: `转会市场 · 资金 ${run.credits} 万` }));
   for (const card of shop) {
     const bought = shopBought.has(card.id);
     const affordable = run.credits >= card.price;
-    app!.append(
+    box.append(
       h('div', { class: 'contract-row' }, [
         h('span', { class: 'contract-name', text: card.name }),
         h('span', { class: 'muted small', text: `${card.description}${card.downside ? `；代价：${card.downside}` : ''}` }),
@@ -752,6 +783,7 @@ function renderShop(): void {
       ]),
     );
   }
+  app!.append(box);
   app!.append(
     h('div', { class: 'controls' }, [
       h('button', {
@@ -808,9 +840,10 @@ function renderResult(): void {
 }
 
 function renderDraft(): void {
-  app!.append(h('div', { class: 'card-title', text: '赢球奖励：三选一（都有代价）' }));
+  const box = h('div', { class: 'card' });
+  box.append(h('div', { class: 'card-title', text: '赢球奖励：三选一（都有代价）' }));
   for (const card of draft) {
-    app!.append(
+    box.append(
       h('button', {
         class: 'btn decision-btn',
         text: `${card.name}　${card.description}${card.downside ? `；代价：${card.downside}` : ''}`,
@@ -818,15 +851,17 @@ function renderDraft(): void {
       }),
     );
   }
+  app!.append(box);
 }
 
 function renderEnd(team: Team): void {
   if (!run) return;
-  const won = run.stage >= ROGUE_LENGTH && run.losses < 3;
-  const score = runScore(run.wins, run.draws, run.stage, run.credits);
+  const won = run.bossResult === 'win';
+  const wiped = run.losses >= 3;
+  const score = runScore(run.wins, run.draws, Math.min(run.stage, ROGUE_LENGTH), run.credits);
   app!.append(
     h('div', { class: 'final-banner' }, [
-      h('div', { class: 'muted', text: won ? '通关！' : '三败出局' }),
+      h('div', { class: 'muted', text: won ? '通关！' : wiped ? '三败出局' : 'Boss 战失利' }),
       h('div', { class: 'big', text: `${run.wins} 胜 ${run.draws} 平 ${run.losses} 负` }),
       h('div', { class: 'muted', text: `得分 ${score} · 止步第 ${Math.min(run.stage, ROGUE_LENGTH)} 天 · 资金 ${run.credits} 万 · 强化卡 ${run.cards.length} 张` }),
     ]),
