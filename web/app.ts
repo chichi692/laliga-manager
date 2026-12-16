@@ -82,6 +82,13 @@ import type { EuropeComp, EuropeState } from '../src/domain/europe.ts';
 import { configureRogue, playRogueMatch, renderRogueSetup, startRogue } from './rogue.ts';
 import { configureScenarios, playScenario, renderScenarioList } from './scenarios.ts';
 import { configureContracts, renderContractSections } from './contracts.ts';
+import {
+  configureLeagueViews,
+  renderFixturesTab,
+  renderScheduleTab,
+  renderScorersTab,
+  renderTableTab,
+} from './league-views.ts';
 import { badge, h, toast } from './dom.ts';
 import { ANALYSTS } from './model.ts';
 import type { MatchPlan, SaveState, ScoutMission } from './model.ts';
@@ -229,6 +236,19 @@ configureContracts({
   persist: () => persist(),
   rebuildWorld: () => rebuildWorld(),
   renderHub: (tab) => renderHub(tab),
+});
+
+configureLeagueViews({
+  teamById,
+  playerById: (id) => playerById.get(id),
+  teamName: (id) => teamById.get(id)?.short ?? id,
+  schedule: (leagueId) => scheduleOf(leagueId),
+  results: () => state?.results ?? [],
+  round: () => state?.round ?? 0,
+  leagueId: () => state?.leagueId ?? 'laliga',
+  leagueShort: () => LEAGUE_BY_ID.get(state?.leagueId ?? '')?.short ?? '',
+  myTeamId: () => state?.teamId ?? '',
+  trainingFocus: () => TRAINING_OPTIONS.find((option) => option.id === state?.training),
 });
 
 let state: SaveState | null = null;
@@ -1039,17 +1059,6 @@ function sortedTable(results: MatchResult[], leagueId: string): TableRow[] {
   return table;
 }
 
-function computeScorers(results: MatchResult[]): [string, number][] {
-  const goals = new Map<string, number>();
-  for (const match of results) {
-    for (const scorer of match.scorers) {
-      goals.set(scorer.playerId, (goals.get(scorer.playerId) ?? 0) + 1);
-    }
-  }
-  return [...goals.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-/* ------------------------------------------------------------------ */
 /* 选队                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -2084,85 +2093,6 @@ function renderHub(
   else if (tab === 'transfers') renderTransfersTab(panel);
   else if (tab === 'history') renderHistoryTab(panel);
   else renderScorersTab(panel);
-}
-
-function renderTableTab(panel: HTMLElement, table: TableRow[]): void {
-  const wrap = h('div', { class: 'table-wrap' });
-  const tbody = h('tbody');
-
-  table.forEach((row, index) => {
-    const team = teamById.get(row.teamId);
-    const zone = index < 4 ? 'zone-ucl' : index < 6 ? 'zone-uel' : index >= 17 ? 'zone-rel' : '';
-    const me = row.teamId === state?.teamId ? ' me' : '';
-    const tr = h('tr', { class: `${zone}${me}`.trim() });
-    tr.append(
-      h('td', { text: String(index + 1) }),
-      h('td', { text: team?.name ?? row.teamId }),
-      h('td', { text: String(row.played) }),
-      h('td', { text: String(row.won) }),
-      h('td', { text: String(row.drawn) }),
-      h('td', { text: String(row.lost) }),
-      h('td', { text: String(row.goalsFor) }),
-      h('td', { text: String(row.goalsAgainst) }),
-      h('td', { text: row.goalsFor - row.goalsAgainst > 0 ? `+${row.goalsFor - row.goalsAgainst}` : String(row.goalsFor - row.goalsAgainst) }),
-      h('td', { text: String(row.points), style: { fontWeight: '700' } }),
-    );
-    tbody.append(tr);
-  });
-
-  wrap.append(
-    h('table', {}, [
-      h('thead', {}, [
-        h('tr', {}, [
-          h('th', { text: '#' }),
-          h('th', { text: '球队' }),
-          h('th', { text: '场' }),
-          h('th', { text: '胜' }),
-          h('th', { text: '平' }),
-          h('th', { text: '负' }),
-          h('th', { text: '进' }),
-          h('th', { text: '失' }),
-          h('th', { text: '净' }),
-          h('th', { text: '分' }),
-        ]),
-      ]),
-      tbody,
-    ]),
-  );
-  panel.append(wrap);
-  panel.append(
-    h('div', { class: 'legend' }, [
-      h('span', {}, [h('i', { style: { background: '#3b82f6' } }), '欧冠区']),
-      h('span', {}, [h('i', { style: { background: '#f59e0b' } }), '欧联区']),
-      h('span', {}, [h('i', { style: { background: '#ef4444' } }), '降级区']),
-    ]),
-  );
-}
-
-function renderFixturesTab(panel: HTMLElement): void {
-  if (!state) return;
-  const list = h('div', { class: 'fixtures' });
-
-  scheduleOf(state.leagueId).forEach((round, index) => {
-    const fixture = round.find((pair) => pair[0] === state!.teamId || pair[1] === state!.teamId);
-    if (!fixture) return;
-    const result = state.results.find(
-      (match) => match.homeId === fixture[0] && match.awayId === fixture[1],
-    );
-    const row = h('div', { class: 'fixture-row' });
-    row.append(
-      h('div', { class: 'round', text: `${index + 1} 轮` }),
-      h('div', { class: 'home', text: teamName(fixture[0]) }),
-      h('div', {
-        class: `score${result ? '' : ' pending'}`,
-        text: result ? `${result.homeGoals} - ${result.awayGoals}` : '未赛',
-      }),
-      h('div', { text: teamName(fixture[1]) }),
-    );
-    list.append(row);
-  });
-
-  panel.append(list);
 }
 
 function renderSquadTab(panel: HTMLElement, team: Team): void {
@@ -3824,60 +3754,6 @@ function renderHistoryTab(panel: HTMLElement): void {
   }
 }
 
-function renderScheduleTab(panel: HTMLElement): void {
-  if (!state) return;
-  const schedule = scheduleOf(state.leagueId);
-  const myId = state.teamId;
-  const league = LEAGUE_BY_ID.get(state.leagueId);
-  const dates = matchdayDates(state.leagueId, schedule.length);
-
-  panel.append(h('div', { class: 'card-title', text: `赛季日程 · ${league?.short ?? ''}` }));
-
-  const list = h('div', { class: 'fixtures' });
-  schedule.forEach((round, index) => {
-    const fixture = round.find((pair) => pair[0] === myId || pair[1] === myId);
-    if (!fixture) return;
-    const result = state!.results.find(
-      (match) => match.homeId === fixture[0] && match.awayId === fixture[1],
-    );
-    const isNext = index === state!.round;
-    const row = h('div', { class: `fixture-row schedule${isNext ? ' next' : ''}`.trim() });
-    row.append(
-      h('div', { class: 'round', text: `${index + 1} 轮` }),
-      h('div', { class: 'schedule-date', text: dates[index] ? formatDate(dates[index]) : '' }),
-      h('div', { class: 'home', text: teamName(fixture[0]) }),
-      h('div', {
-        class: `score${result ? '' : ' pending'}`,
-        text: result ? `${result.homeGoals} - ${result.awayGoals}` : isNext ? '下一场' : '未赛',
-      }),
-      h('div', { text: teamName(fixture[1]) }),
-    );
-    list.append(row);
-  });
-  panel.append(list);
-
-  const gap =
-    state.round < schedule.length
-      ? daysBetweenRounds(state.leagueId, state.round, schedule.length)
-      : 7;
-  panel.append(
-    h('div', { class: 'card-title', text: `本周节奏 · 距下一场 ${gap} 天` }),
-  );
-  const plan = h('div', { class: 'day-plan' });
-  for (const kind of weekPlanForGap(gap)) {
-    plan.append(h('span', { class: `day-chip ${kind}`, text: DAY_LABELS[kind] }));
-  }
-  panel.append(plan);
-
-  const focus = TRAINING_OPTIONS.find((option) => option.id === state.training);
-  panel.append(
-    h('div', {
-      class: 'muted small',
-      text: `训练重点：${focus?.label ?? ''} · ${focus?.description ?? ''}`,
-    }),
-  );
-}
-
 function renderLineupTab(panel: HTMLElement, team: Team): void {
   if (!state) return;
   const slots = FORMATIONS[state.tactics.formation].slots;
@@ -4167,37 +4043,6 @@ function renderTacticsTab(panel: HTMLElement, team: Team): void {
   );
 }
 
-function renderScorersTab(panel: HTMLElement): void {
-  if (!state) return;
-  const scorers = computeScorers(state.results).slice(0, 20);
-  if (scorers.length === 0) {
-    panel.append(h('div', { class: 'muted', text: '还没有进球，先打一场吧。' }));
-    return;
-  }
-  const wrap = h('div', { class: 'table-wrap' });
-  const tbody = h('tbody');
-  scorers.forEach(([playerId, goals], index) => {
-    const player = playerById.get(playerId);
-    const team = player ? teamById.get(player.teamId) : undefined;
-    const tr = h('tr');
-    tr.append(
-      h('td', { text: String(index + 1) }),
-      h('td', { text: player?.name ?? playerId }),
-      h('td', { text: team?.short ?? '' }),
-      h('td', { text: String(goals), style: { fontWeight: '700' } }),
-    );
-    tbody.append(tr);
-  });
-  wrap.append(
-    h('table', {}, [
-      h('thead', {}, [h('tr', {}, [h('th', { text: '#' }), h('th', { text: '球员' }), h('th', { text: '球队' }), h('th', { text: '进球' })])]),
-      tbody,
-    ]),
-  );
-  panel.append(wrap);
-}
-
-/* ------------------------------------------------------------------ */
 /* 比赛                                                                */
 /* ------------------------------------------------------------------ */
 
