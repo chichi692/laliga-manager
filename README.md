@@ -36,6 +36,18 @@ node tools/build-release.ts
 - `创建桌面快捷方式.cmd` 会在桌面生成带图标的快捷方式，之后从桌面启动
 - 关闭黑色命令行窗口即结束游戏，存档仍在浏览器本地
 
+## 单文件 exe
+
+```powershell
+pwsh -File tools/build-exe.ps1
+```
+
+产物：`release/FootballManager.exe`（约 37 MB），内嵌完整游戏和 Node 运行时。
+
+- 双击后首次运行会解压到 `%LOCALAPPDATA%\FootballManager2026\app`，并弹出一个小控制窗
+- 游戏在 Edge/Chrome 的应用窗口中打开；关闭控制窗或托盘退出即停止服务
+- 不再需要外部文件夹、不需要安装任何环境；`payload` 更新后会按 exe 修改时间自动重新解压
+
 ## 存档与设置
 
 - 3 个存档槽：菜单里可以保存、读取、删除；每个槽位保留一份上一版备份
