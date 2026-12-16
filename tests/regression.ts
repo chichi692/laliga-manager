@@ -182,6 +182,16 @@ check('比赛会出现 VAR 改判', () => {
   assert.ok(found > 0, '80 场里没有一次 VAR');
 });
 
+check('每支球队都至少有一名门将', () => {
+  const world = buildWorld();
+  for (const entry of world) {
+    assert.ok(
+      entry.players.some((player) => player.position === 'GK'),
+      `${entry.team.id} 没有门将`,
+    );
+  }
+});
+
 check('2026-27 联赛结构与升降级', () => {
   assert.equal(TEAMS_BY_LEAGUE.pl.length, 20);
   assert.equal(TEAMS_BY_LEAGUE.laliga.length, 20);

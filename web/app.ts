@@ -4115,7 +4115,8 @@ function renderHistoryTab(panel: HTMLElement): void {
 function renderLineupTab(panel: HTMLElement, team: Team): void {
   if (!state) return;
   const slots = FORMATIONS[state.tactics.formation].slots;
-  const pool = (squadById.get(team.id) ?? []).filter((player) => !unavailable(player.id));
+  const squad = squadById.get(team.id) ?? [];
+  const pool = squad.filter((player) => !unavailable(player.id));
   const raw =
     state.lineup && state.lineup.length === slots.length
       ? state.lineup
@@ -4125,20 +4126,35 @@ function renderLineupTab(panel: HTMLElement, team: Team): void {
   panel.append(h('div', { class: 'card-title', text: `首发 · ${state.tactics.formation}` }));
   panel.append(h('div', { class: 'muted small', text: '在「战术」里换阵型会自动重置为最强阵容。' }));
 
+  const availableGk = pool.filter((player) => player.position === 'GK');
+  if (availableGk.length === 0) {
+    const hasGk = squad.some((player) => player.position === 'GK');
+    panel.append(
+      h('div', {
+        class: 'misfit-warn',
+        text: hasGk
+          ? '没有可用门将（门将伤停或停赛中），请等伤员恢复，或签入一名门将。'
+          : '队内没有门将，请到转会市场签入一名门将。',
+      }),
+    );
+  }
+
   const list = h('div', { class: 'lineup-list' });
 
   slots.forEach((slot, slotIndex) => {
     const select = h('select', { class: 'lineup-select' }) as HTMLSelectElement;
-    const options = [...pool].sort(
+    const options = [...squad].sort(
       (a, b) => b.overall * positionFit(slot, b.position) - a.overall * positionFit(slot, a.position),
     );
     for (const player of options) {
       const fit = positionFit(slot, player.position);
       const suffix = fit < 1 ? ` · 客串有效 ${effectiveOverall(player.overall, slot, player.position)}` : '';
+      const hurt = unavailable(player.id);
       const option = h('option', {
-        text: `${player.name}（${player.position} ${Math.round(player.overall)}${suffix} · 体能 ${state!.condition[player.id] ?? 100}）`,
+        text: `${player.name}（${player.position} ${Math.round(player.overall)}${suffix} · 体能 ${state!.condition[player.id] ?? 100}${hurt ? ' · 伤停' : ''}）`,
       }) as HTMLOptionElement;
       option.value = player.id;
+      option.disabled = hurt;
       select.append(option);
     }
     select.value = current[slotIndex] ?? options[0]?.id ?? '';
@@ -5566,8 +5582,16 @@ function applyTacticsParams(): void {
     state.analystRep['analyst-1'] = { correct: 3, wrong: 2, streak: 1 };
   }
 
-  if (params.get('loan') === '1' && state) {
-    const target = marketList().find(
+  if (params.get('gkout') === '1' && state) {
+    for (const player of mySquad()) {
+      if (player.position === 'GK') {
+        state.injuries[player.id] = 2;
+        state.injuryTypes[player.id] = 'knock';
+      }
+    }
+  }
+
+  if (params.get('loan') === '1' && state) {    const target = marketList().find(
       (player) =>
         player.age <= 24 &&
         player.overall <= 82 &&
