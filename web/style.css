@@ -1911,3 +1911,51 @@ table tbody tr:hover {
   width: 100%;
   justify-content: center;
 }
+
+/* ---------- 存档槽与设置 ---------- */
+
+.menu-body {
+  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.menu-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.menu-slot.active {
+  border-color: rgba(79, 143, 247, 0.5);
+}
+
+.menu-slot-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.menu-slot-name {
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.menu-slot-actions {
+  display: flex;
+  gap: 6px;
+}

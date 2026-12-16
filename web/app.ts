@@ -102,19 +102,74 @@ import type {
 
 const SAVE_KEY = 'laliga-manager-v1';
 const SAVE_BACKUP_KEY = 'laliga-manager-v1-backup';
+const SLOT_COUNT = 3;
+const ACTIVE_SLOT_KEY = 'laliga-manager-active-slot';
+const SETTINGS_KEY = 'laliga-manager-settings-v1';
+const ONBOARD_KEY = 'laliga-manager-onboarded-v1';
 const app = document.getElementById('app');
 if (!app) throw new Error('缺少 #app');
 
-/** 优先读主存档；主存档损坏时回退到上一次自动备份 */
-function readSaveCandidate(): string | null {
-  const primary = localStorage.getItem(SAVE_KEY);
-  const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+const slotKey = (slot: number): string => `laliga-manager-v1-slot${slot}`;
+const slotBackupKey = (slot: number): string => `${slotKey(slot)}-backup`;
+let activeSlot = Math.min(
+  SLOT_COUNT,
+  Math.max(1, Number(localStorage.getItem(ACTIVE_SLOT_KEY) ?? '1') || 1),
+);
+
+// 老版本单存档迁移到 1 号槽
+if (localStorage.getItem(SAVE_KEY) && !localStorage.getItem(slotKey(1))) {
+  localStorage.setItem(slotKey(1), localStorage.getItem(SAVE_KEY) as string);
+}
+
+type Difficulty = 'easy' | 'normal' | 'hard';
+
+interface Settings {
+  difficulty: Difficulty;
+  speed: number;
+}
+
+const DEFAULT_SETTINGS: Settings = { difficulty: 'normal', speed: 2 };
+
+function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+let settings: Settings = loadSettings();
+
+function saveSettings(): void {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+/** 优先读指定槽位；主存档损坏时回退到该槽备份，1 号槽兼容老存档 */
+function readSaveCandidate(slot = activeSlot): string | null {
+  let primary = localStorage.getItem(slotKey(slot));
+  if (!primary && slot === 1) primary = localStorage.getItem(SAVE_KEY);
+  const backup = localStorage.getItem(slotBackupKey(slot));
   if (!primary) return backup;
   try {
     JSON.parse(primary);
     return primary;
   } catch {
     return backup;
+  }
+}
+
+function slotInfo(slot: number): { team: Team; season: number; round: number } | null {
+  const raw = readSaveCandidate(slot);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as SaveState;
+    const team = teamById.get(parsed.teamId);
+    if (!team) return null;
+    return { team, season: parsed.season, round: parsed.round };
+  } catch {
+    return null;
   }
 }
 
@@ -466,12 +521,52 @@ function loadSave(): SaveState | null {
 function persist(): void {
   if (!state) return;
   try {
-    const previous = localStorage.getItem(SAVE_KEY);
-    if (previous) localStorage.setItem(SAVE_BACKUP_KEY, previous);
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    const key = slotKey(activeSlot);
+    const previous = localStorage.getItem(key);
+    if (previous) localStorage.setItem(slotBackupKey(activeSlot), previous);
+    localStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(activeSlot));
   } catch {
     toast('存档失败：浏览器存储空间不足');
   }
+}
+
+function saveToSlot(slot: number): void {
+  if (!state) return;
+  activeSlot = slot;
+  localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  persist();
+  toast(`已保存到存档 ${slot}`);
+}
+
+function loadSlot(slot: number): void {
+  const loaded = loadSave(slot);
+  if (!loaded) {
+    toast(`存档 ${slot} 是空的`);
+    return;
+  }
+  activeSlot = slot;
+  localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  state = loaded;
+  rebuildWorld();
+  persist();
+  toast(`已读取存档 ${slot}`);
+  renderHub('table');
+}
+
+function deleteSlot(slot: number): void {
+  localStorage.removeItem(slotKey(slot));
+  localStorage.removeItem(slotBackupKey(slot));
+  if (slot === activeSlot) state = null;
+  toast(`已删除存档 ${slot}`);
+}
+
+/** 放弃当前生涯：清空当前槽位与老存档键 */
+function clearActiveSave(): void {
+  localStorage.removeItem(slotKey(activeSlot));
+  localStorage.removeItem(slotBackupKey(activeSlot));
+  clearActiveSave();
+  state = null;
 }
 
 /** 导出存档为 JSON 文件 */
@@ -573,37 +668,114 @@ function openGameMenu(): void {
     }
   });
 
+  const slots = h('div', { class: 'menu-slots' });
+  for (let slot = 1; slot <= SLOT_COUNT; slot++) {
+    const info = slotInfo(slot);
+    const row = h('div', { class: `menu-slot${slot === activeSlot ? ' active' : ''}` }, [
+      h('div', { class: 'menu-slot-main' }, [
+        h('span', { class: 'menu-slot-name', text: `存档 ${slot}${slot === activeSlot ? ' · 当前' : ''}` }),
+        h('span', {
+          class: 'muted small',
+          text: info
+            ? `${info.team.short} · 第 ${info.season} 赛季 · 第 ${Math.min(info.round + 1, 38)} 轮`
+            : '空',
+        }),
+      ]),
+    ]);
+    const actions = h('div', { class: 'menu-slot-actions' });
+    if (info) {
+      actions.append(
+        h('button', {
+          class: 'btn btn-sm',
+          text: '读取',
+          on: {
+            click: () => {
+              overlay.remove();
+              loadSlot(slot);
+            },
+          },
+        }),
+      );
+    }
+    if (state) {
+      actions.append(
+        h('button', {
+          class: 'btn btn-sm',
+          text: '保存',
+          on: {
+            click: () => {
+              saveToSlot(slot);
+              overlay.remove();
+            },
+          },
+        }),
+      );
+    }
+    if (info) {
+      actions.append(
+        h('button', {
+          class: 'btn btn-sm btn-ghost',
+          text: '删除',
+          on: {
+            click: () => {
+              deleteSlot(slot);
+              overlay.remove();
+              openGameMenu();
+            },
+          },
+        }),
+      );
+    }
+    row.append(actions);
+    slots.append(row);
+  }
+
   modal.append(
     h('div', { class: 'modal-head' }, [
       h('div', { class: 'modal-title', text: '菜单' }),
       h('button', { class: 'modal-close', text: '×', on: { click: () => overlay.remove() } }),
     ]),
-    h('div', { class: 'menu-list' }, [
-      h('button', { class: 'btn', text: '继续游戏', on: { click: () => overlay.remove() } }),
-      h('button', {
-        class: 'btn',
-        text: '玩法说明',
-        on: {
-          click: () => {
-            overlay.remove();
-            openHelp();
+    h('div', { class: 'menu-body' }, [
+      h('div', { class: 'card-title', text: '存档槽位' }),
+      slots,
+      h('div', { class: 'card-title', text: '选项' }),
+      h('div', { class: 'menu-list' }, [
+        h('button', { class: 'btn', text: '继续游戏', on: { click: () => overlay.remove() } }),
+        h('button', {
+          class: 'btn',
+          text: '玩法说明',
+          on: {
+            click: () => {
+              overlay.remove();
+              openHelp();
+            },
           },
-        },
-      }),
-      h('button', { class: 'btn', text: '导出存档', on: { click: () => exportSave() } }),
-      h('button', { class: 'btn', text: '导入存档', on: { click: () => fileInput.click() } }),
-      h('button', {
-        class: 'btn btn-ghost',
-        text: '返回主菜单',
-        on: {
-          click: () => {
-            persist();
-            overlay.remove();
-            state = null;
-            renderSetup();
+        }),
+        h('button', {
+          class: 'btn',
+          text: '设置',
+          on: {
+            click: () => {
+              overlay.remove();
+              openSettings();
+            },
           },
-        },
-      }),
+        }),
+        h('button', { class: 'btn', text: '导出存档', on: { click: () => exportSave() } }),
+        h('button', { class: 'btn', text: '导入存档', on: { click: () => fileInput.click() } }),
+        h('button', {
+          class: 'btn btn-ghost',
+          text: '返回主菜单',
+          on: {
+            click: () => {
+              persist();
+              overlay.remove();
+              state = null;
+              renderSetup();
+            },
+          },
+        }),
+      ]),
     ]),
     fileInput,
   );
@@ -613,6 +785,155 @@ function openGameMenu(): void {
     if (event.target === overlay) overlay.remove();
   });
   document.body.append(overlay);
+}
+
+function openSettings(): void {
+  const overlay = h('div', { class: 'modal-backdrop' });
+  const modal = h('div', { class: 'modal' });
+  const body = h('div', { class: 'menu-body' });
+
+  const difficultyRow = h('div', { class: 'segmented' });
+  const difficulties: { id: Difficulty; label: string }[] = [
+    { id: 'easy', label: '轻松' },
+    { id: 'normal', label: '普通' },
+    { id: 'hard', label: '困难' },
+  ];
+  for (const item of difficulties) {
+    const btn = h('button', {
+      class: `seg-btn${settings.difficulty === item.id ? ' active' : ''}`,
+      text: item.label,
+      on: {
+        click: () => {
+          settings.difficulty = item.id;
+          saveSettings();
+          for (const child of difficultyRow.children) child.classList.remove('active');
+          btn.classList.add('active');
+          toast(`难度：${item.label}`);
+        },
+      },
+    });
+    difficultyRow.append(btn);
+  }
+
+  const speedRow = h('div', { class: 'segmented' });
+  for (const speed of [1, 2, 4]) {
+    const btn = h('button', {
+      class: `seg-btn${settings.speed === speed ? ' active' : ''}`,
+      text: `${speed}x`,
+      on: {
+        click: () => {
+          settings.speed = speed;
+          saveSettings();
+          for (const child of speedRow.children) child.classList.remove('active');
+          btn.classList.add('active');
+          toast(`比賽速度：${speed}x（下一场生效）`);
+        },
+      },
+    });
+    speedRow.append(btn);
+  }
+
+  body.append(
+    h('div', { class: 'help-block' }, [
+      h('div', { class: 'help-title', text: '难度' }),
+      h('div', { class: 'muted small', text: '影响对手的进攻与防守系数，普通为基准。' }),
+      difficultyRow,
+    ]),
+    h('div', { class: 'help-block' }, [
+      h('div', { class: 'help-title', text: '比赛速度' }),
+      h('div', { class: 'muted small', text: '比赛播放和事件间隔的速度，下一场生效。' }),
+      speedRow,
+    ]),
+    h('div', { class: 'muted small', text: '版本 0.4 · 2026-27 · 存档自动保存在浏览器本地' }),
+  );
+
+  modal.append(
+    h('div', { class: 'modal-head' }, [
+      h('div', { class: 'modal-title', text: '设置' }),
+      h('button', { class: 'modal-close', text: '×', on: { click: () => overlay.remove() } }),
+    ]),
+    body,
+  );
+  overlay.append(modal);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) overlay.remove();
+  });
+  document.body.append(overlay);
+}
+
+/** 首次进入的 5 步引导 */
+function openOnboarding(): void {
+  const steps: { title: string; text: string }[] = [
+    { title: '1 / 5 · 选队与目标', text: '你接手一支球队，董事会按实力给出赛季目标（夺冠 / 前四 / 中游 / 保级）。赛季末按最终排名结算。' },
+    { title: '2 / 5 · 备战与阵容', text: '每周先到「备战」看对手情报并选针对指令，再到「首发」确认 11 人；体能低于 70 的球员建议轮换。' },
+    { title: '3 / 5 · 比赛', text: '点「开始比赛」进入比赛播放。遇到关键机会可以临场指挥，播放中可点「调整」换人/改战术，中场还能训话。' },
+    { title: '4 / 5 · 转会与合同', text: '转会窗在赛季前 3 轮和第 19–21 轮。点「谈判」和卖方砍价；合同到期的球员记得续约，否则赛季末自由离队。' },
+    { title: '5 / 5 · 欧战与青训', text: '联赛前 6 名获得下赛季欧战资格。每年青训营出 3 名小将，可以免费提拔；「菜单」里能存档、导出和查看说明。' },
+  ];
+
+  const overlay = h('div', { class: 'modal-backdrop' });
+  const modal = h('div', { class: 'modal' });
+  let index = 0;
+
+  const render = (): void => {
+    modal.replaceChildren();
+    const step = steps[index];
+    const body = h('div', { class: 'menu-body' }, [
+      h('div', { class: 'card-title', text: step.title }),
+      h('div', { class: 'muted', text: step.text }),
+      h('div', { class: 'controls' }, [
+        h('button', {
+          class: 'btn',
+          text: '上一步',
+          on: { click: () => { if (index > 0) { index -= 1; render(); } } },
+        }),
+        h('button', {
+          class: 'btn btn-primary',
+          text: index === steps.length - 1 ? '开始游戏' : '下一步',
+          on: {
+            click: () => {
+              if (index < steps.length - 1) {
+                index += 1;
+                render();
+              } else {
+                localStorage.setItem(ONBOARD_KEY, '1');
+                overlay.remove();
+              }
+            },
+          },
+        }),
+      ]),
+    ]);
+    modal.append(
+      h('div', { class: 'modal-head' }, [
+        h('div', { class: 'modal-title', text: '新手引导' }),
+        h('button', {
+          class: 'modal-close',
+          text: '×',
+          on: {
+            click: () => {
+              localStorage.setItem(ONBOARD_KEY, '1');
+              overlay.remove();
+            },
+          },
+        }),
+      ]),
+      body,
+    );
+  };
+
+  render();
+  overlay.append(modal);
+  document.body.append(overlay);
+}
+
+function maybeShowOnboarding(): void {
+  if (params.get('skiponboard') === '1') {
+    localStorage.setItem(ONBOARD_KEY, '1');
+    return;
+  }
+  if (localStorage.getItem(ONBOARD_KEY)) return;
+  setTimeout(() => openOnboarding(), 400);
 }
 
 /* ------------------------------------------------------------------ */
@@ -742,7 +1063,7 @@ function renderSetup(): void {
                 text: '重新开始',
                 on: {
                   click: () => {
-                    localStorage.removeItem(SAVE_KEY);
+                    clearActiveSave();
                     state = null;
                     renderSetup();
                   },
@@ -828,7 +1149,10 @@ function renderSetup(): void {
       ]),
       h('div', { class: 'strength', text: `强度 ${team.strength}` }),
     ]);
-    card.addEventListener('click', () => startNewGame(team.id));
+    card.addEventListener('click', () => {
+    startNewGame(team.id);
+    maybeShowOnboarding();
+  });
     grid.append(card);
   }
   app.append(grid);
@@ -1451,7 +1775,7 @@ function renderHub(
         on: {
           click: () => {
             if (!confirm('确定要放弃当前赛季吗？')) return;
-            localStorage.removeItem(SAVE_KEY);
+            clearActiveSave();
             state = null;
             renderSetup();
           },
@@ -3596,6 +3920,17 @@ function startMatch(homeId: string, awayId: string): void {
     state.teamId,
     params.get('forcecmd') === '1' ? 1 : 0.35,
   );
+
+  // 难度：只调整 AI 一方的攻防系数
+  if (settings.difficulty !== 'normal') {
+    const factor = settings.difficulty === 'hard' ? 1.05 : 0.95;
+    const aiSide = engine.sides.find((side) => side.team.teamId !== state.teamId);
+    if (aiSide) {
+      aiSide.boosts.chance = (aiSide.boosts.chance ?? 1) * factor;
+      aiSide.boosts.xg = (aiSide.boosts.xg ?? 1) * factor;
+      aiSide.boosts.defenseXg = (aiSide.boosts.defenseXg ?? 1) * (2 - factor);
+    }
+  }
   // 先模拟开场 10 分钟，之后按 5 分钟一段推进，方便比赛中调整
   playMinutes(engine, Math.min(10, engine.lastMinute));
 
@@ -3656,7 +3991,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
   let phase: 'first' | 'second' = 'first';
   let index = 0;
   let playing = true;
-  let currentSpeed = 1;
+  let currentSpeed = settings.speed;
   let timer: number | null = null;
   let finished = false;
   let halftimePanel: HTMLElement | null = null;
@@ -4734,7 +5069,7 @@ function renderSeasonEnd(table: TableRow[]): void {
           text: '被解雇了 —— 重新开始',
           on: {
             click: () => {
-              localStorage.removeItem(SAVE_KEY);
+              clearActiveSave();
               state = null;
               renderSetup();
             },
@@ -4868,7 +5203,7 @@ function renderSeasonEnd(table: TableRow[]): void {
         text: '换一支球队',
         on: {
           click: () => {
-            localStorage.removeItem(SAVE_KEY);
+            clearActiveSave();
             state = null;
             renderSetup();
           },
@@ -4918,6 +5253,7 @@ if (scenarioParam) {
       : 'table';
   startNewGame(demoTeam, initialTab);
   applyTacticsParams();
+  maybeShowOnboarding();
 
   if (params.get('buy') === '1' && state) {
     const team = teamById.get(state.teamId);
@@ -5015,4 +5351,12 @@ if (params.get('menu') === '1') {
 }
 if (params.get('help') === '1') {
   setTimeout(() => openHelp(), 300);
+}
+
+// 调试：&onboard=1 / &settings=1 直接打开对应弹窗
+if (params.get('onboard') === '1') {
+  setTimeout(() => openOnboarding(), 300);
+}
+if (params.get('settings') === '1') {
+  setTimeout(() => openSettings(), 300);
 }
