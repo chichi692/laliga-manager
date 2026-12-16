@@ -126,6 +126,12 @@ export interface SaveState {
   sponsorDeal: SponsorClause | null;
   /** 想离队的球员 */
   unhappy: string[];
+  /** 董事会信心 0-100 */
+  boardConfidence: number;
+  /** 本赛季收入明细（百万欧元） */
+  finances: { gate: number; prize: number };
+  /** 是否已被中途解雇 */
+  sacked: boolean;
 }
 
 /** 情报分析师：等级越高，报告越准，周薪也越贵 */

@@ -466,7 +466,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 24) return null;
+    if (parsed.version < 1 || parsed.version > 25) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -523,10 +523,13 @@ function loadSave(): SaveState | null {
     if (!parsed.worldTables) parsed.worldTables = {};
     if (!parsed.youth) parsed.youth = [];
     if (!parsed.potential) parsed.potential = {};
+    if (parsed.boardConfidence === undefined) parsed.boardConfidence = 60;
+    if (!parsed.finances) parsed.finances = { gate: 0, prize: 0 };
+    if (parsed.sacked === undefined) parsed.sacked = false;
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 24;
+    parsed.version = 25;
     return parsed;
   } catch {
     return null;
@@ -1198,6 +1201,9 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     worldTables: {},
     youth: [],
     potential: {},
+    boardConfidence: 60,
+    finances: { gate: 0, prize: 0 },
+    sacked: false,
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -1755,6 +1761,11 @@ function renderHub(
     return;
   }
 
+  if (state.sacked) {
+    renderSacked(team);
+    return;
+  }
+
   const table = sortedTable(state.results, state.leagueId);
   const leagueSchedule = scheduleOf(state.leagueId);
   const totalRounds = leagueSchedule.length;
@@ -1779,6 +1790,7 @@ function renderHub(
       h('div', { class: 'small muted', text: `工资 ${formatMoney(wageBill())}/${formatMoney(wageBudget())}` }),
       h('div', { class: 'small muted', text: `士气 ${state.morale}` }),
       h('div', { class: 'small muted', text: `球迷 ${state.fans}` }),
+      h('div', { class: 'small muted', text: `董事会 ${state.boardConfidence}` }),
       h('div', { class: 'small muted', text: `排名 ${myPosition || '—'} · ${myRow?.points ?? 0} 分` }),
       h('button', {
         class: 'btn btn-ghost btn-sm',
@@ -3527,6 +3539,33 @@ function renderMissionTab(panel: HTMLElement, team: Team): void {
       ]),
     );
   }
+
+  const finance = h('div', { class: 'card', style: { marginTop: '14px' } }, [
+    h('div', { class: 'card-title', text: '董事会与财政' }),
+  ]);
+  finance.append(
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '董事会信心' }),
+      h('span', { text: `${state.boardConfidence} / 100${state.boardConfidence <= 30 ? '（危险）' : ''}` }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '本赛季门票' }),
+      h('span', { text: formatMoney(state.finances.gate) }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '上赛季奖金' }),
+      h('span', { text: formatMoney(state.finances.prize) }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '转会预算' }),
+      h('span', { text: formatMoney(state.budget) }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '工资占用' }),
+      h('span', { text: `${formatMoney(wageBill())} / ${formatMoney(wageBudget())}` }),
+    ]),
+  );
+  panel.append(finance);
 }
 
 function renderScheduleTab(panel: HTMLElement): void {
@@ -4722,6 +4761,14 @@ function buildReplayList(detail: DetailedMatch): HTMLElement {
 /* 结算                                                                */
 /* ------------------------------------------------------------------ */
 
+/** 主场门票收入（百万欧元）：容量按球队强度估算，上座率跟球迷支持度走 */
+function gateIncome(team: Team): number {
+  const capacity = 18000 + team.strength * 450;
+  const attendance = Math.min(1, 0.6 + (state?.fans ?? 60) / 250);
+  const price = 35;
+  return Math.round((capacity * attendance * price) / 100000) / 10;
+}
+
 function commitRound(detail: DetailedMatch): void {
   if (!state) return;
 
@@ -4782,6 +4829,46 @@ function commitRound(detail: DetailedMatch): void {
   applyWeeklyCycle(starters);
 
   state.results.push(...results);
+
+  // 主场门票收入
+  if (detail.homeId === state.teamId) {
+    const gate = gateIncome(teamById.get(state.teamId) ?? teamById.get(detail.homeId)!);
+    state.budget = Math.round((state.budget + gate) * 10) / 10;
+    state.finances.gate = Math.round((state.finances.gate + gate) * 10) / 10;
+  }
+
+  // 董事会信心：胜负 + 与目标排名的差距
+  const userGoals = detail.homeId === state.teamId ? detail.homeGoals : detail.awayGoals;
+  const conceded = detail.homeId === state.teamId ? detail.awayGoals : detail.homeGoals;
+  const delta = userGoals > conceded ? 2 : userGoals === conceded ? 0 : -3;
+  const tableNow = computeTable(state.results, state.leagueId);
+  const positionNow = tableNow.findIndex((row) => row.teamId === state.teamId) + 1;
+  const target = objectiveFor(teamById.get(state.teamId)!);
+  const pressure = target.includes('夺冠')
+    ? positionNow > 5
+      ? -1
+      : 0
+    : target.includes('前四')
+      ? positionNow > 7
+        ? -1
+        : 0
+      : target.includes('欧战')
+        ? positionNow > 9
+          ? -1
+          : 0
+        : target.includes('中游')
+          ? positionNow > 14
+            ? -1
+            : 0
+          : target.includes('保级') && positionNow > 17
+            ? -2
+            : 0;
+  state.boardConfidence = Math.max(0, Math.min(100, state.boardConfidence + delta + pressure));
+  if (state.boardConfidence <= 20) {
+    state.sacked = true;
+    toast('董事会失去了耐心，你被解雇了');
+  }
+
   state.round += 1;
   state.plan = null;
   state.scoutMissions = state.scoutMissions.filter((mission) => mission.round >= state.round);
@@ -4989,6 +5076,10 @@ function applyTacticsParams(): void {
     state.analystRep['analyst-1'] = { correct: 3, wrong: 2, streak: 1 };
   }
 
+  if (params.get('sacked') === '1' && state) {
+    state.sacked = true;
+  }
+
   const faParam = params.get('fa');
   if (faParam === '1' && state) {
     const others = (TEAMS_BY_LEAGUE[state.leagueId] ?? []).filter(
@@ -5050,6 +5141,31 @@ function fastForward(rounds: number): void {
   advanceCup(true);
   advanceEurope(true);
   persist();
+}
+
+function renderSacked(team: Team): void {
+  if (!state) return;
+  clear();
+  app.append(
+    h('div', { class: 'final-banner' }, [
+      h('div', { class: 'muted', text: '董事会已解雇你' }),
+      h('div', { class: 'big', text: `${team.name} · 第 ${state.season} 赛季` }),
+      h('div', { class: 'muted', text: '连续战绩不达标，董事会失去了耐心。' }),
+      h('div', { class: 'muted small', text: `最终信心 ${state.boardConfidence} / 100` }),
+      h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+        h('button', {
+          class: 'btn btn-primary',
+          text: '重新开始',
+          on: {
+            click: () => {
+              clearActiveSave();
+              renderSetup();
+            },
+          },
+        }),
+      ]),
+    ]),
+  );
 }
 
 function renderSeasonEnd(table: TableRow[]): void {
@@ -5245,6 +5361,17 @@ function renderSeasonEnd(table: TableRow[]): void {
             );
             state.pendingEurope = false;
             state.youth = generateYouth(team);
+
+            // 赛季奖金与董事会信心重置
+            const finalPosition = table.findIndex((row) => row.teamId === state.teamId) + 1;
+            const prize = Math.round((21 - finalPosition) * 3 * 10) / 10;
+            state.budget = Math.round((state.budget + prize) * 10) / 10;
+            state.finances = { gate: 0, prize };
+            state.boardConfidence = Math.max(
+              30,
+              Math.min(85, 50 + (11 - finalPosition) * 2),
+            );
+            state.sacked = false;
 
             state.season += 1;
             state.round = 0;
