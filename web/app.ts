@@ -903,6 +903,28 @@ function openGameMenu(): void {
         h('button', { class: 'btn', text: '导出存档', on: { click: () => exportSave() } }),
         h('button', { class: 'btn', text: '导入存档', on: { click: () => fileInput.click() } }),
         h('button', {
+          class: 'btn',
+          text: '情景挑战',
+          on: {
+            click: () => {
+              persist();
+              overlay.remove();
+              renderScenarioList();
+            },
+          },
+        }),
+        h('button', {
+          class: 'btn',
+          text: 'Roguelike 狂飙',
+          on: {
+            click: () => {
+              persist();
+              overlay.remove();
+              renderRogueSetup();
+            },
+          },
+        }),
+        h('button', {
           class: 'btn btn-ghost',
           text: '返回主菜单',
           on: {
