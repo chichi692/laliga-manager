@@ -2083,7 +2083,7 @@ function renderHub(
   const fixture = leagueSchedule[state.round].find(
     (pair) => pair[0] === state!.teamId || pair[1] === state!.teamId,
   );
-  if (fixture) {
+  if (fixture && tab === 'table') {
     const isHome = fixture[0] === state.teamId;
     const opponentId = isHome ? fixture[1] : fixture[0];
     const opponent = teamById.get(opponentId);
@@ -2122,7 +2122,7 @@ function renderHub(
   }
 
   // 赞助商选择
-  if (!state.sponsor && state.round === 0) {
+  if (!state.sponsor && state.round === 0 && tab === 'table') {
     const sponsorCard = h('div', { class: 'card' }, [
       h('div', { class: 'card-title', text: '选择赞助商' }),
       h('div', {
@@ -2214,6 +2214,42 @@ function renderHub(
   else if (tab === 'transfers') renderTransfersTab(panel);
   else if (tab === 'history') renderHistoryTab(panel);
   else renderScorersTab(panel);
+
+  applyV2Layout();
+}
+
+/** 把顶栏和标签重排成“侧边栏 + 主区域”的经理模式外壳 */
+function applyV2Layout(): void {
+  if (params.get('legacy') === '1') return;
+  const root = document.getElementById('app');
+  if (!root) return;
+  const topbar = root.querySelector('.topbar');
+  const tabs = root.querySelector('.tabs');
+  if (!topbar || !tabs) return;
+
+  const rest = [...root.children].filter((el) => el !== topbar && el !== tabs);
+  const side = h('aside', { class: 'v2-side' });
+  const badgeEl = topbar.querySelector('.badge')?.cloneNode(true) as HTMLElement | undefined;
+  const clubName = topbar.querySelector('.title')?.textContent ?? '';
+  side.append(
+    h('div', { class: 'v2-brand' }, [
+      badgeEl ?? h('span'),
+      h('div', { class: 'v2-brand-text' }, [
+        h('div', { class: 'v2-club', text: clubName }),
+        h('div', { class: 'v2-sub', text: '经理模式' }),
+      ]),
+    ]),
+    h('div', { class: 'v2-nav-label', text: '导航' }),
+    tabs,
+    h('button', {
+      class: 'btn btn-ghost btn-sm v2-menu',
+      text: '菜单',
+      on: { click: () => openGameMenu() },
+    }),
+  );
+
+  const main = h('main', { class: 'v2-main' }, [topbar, ...rest]);
+  root.replaceChildren(h('div', { class: 'v2-shell' }, [side, main]));
 }
 
 function renderSquadTab(panel: HTMLElement, team: Team): void {

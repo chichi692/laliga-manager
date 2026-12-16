@@ -2631,3 +2631,144 @@ button,
 .team-card {
   cursor: pointer;
 }
+
+/* ================= V2 SHELL (FM STYLE) ================= */
+
+.v2-shell {
+  display: grid;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.v2-side {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(12, 26, 19, 0.98), rgba(6, 14, 10, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+
+.v2-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.v2-brand .badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.v2-club {
+  font-weight: 750;
+  font-size: 14px;
+  letter-spacing: 0.3px;
+}
+
+.v2-sub {
+  font-size: 11px;
+  color: #8fa697;
+}
+
+.v2-nav-label {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #70857a;
+  padding: 2px 6px 0;
+  text-transform: uppercase;
+}
+
+.v2-side .tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.v2-side .tab {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #a9bcae;
+}
+
+.v2-side .tab.active {
+  background: linear-gradient(90deg, rgba(31, 157, 87, 0.95), rgba(17, 99, 54, 0.7));
+  border-color: rgba(245, 196, 81, 0.35);
+  color: #fff;
+}
+
+.v2-menu {
+  margin-top: auto;
+  width: 100%;
+}
+
+.v2-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.v2-main .topbar {
+  margin-bottom: 0;
+}
+
+/* dense FM tables */
+.v2-main table {
+  font-size: 12.5px;
+}
+
+.v2-main table thead th {
+  padding: 6px 8px;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+}
+
+.v2-main table tbody td {
+  padding: 6px 8px;
+}
+
+@media (max-width: 860px) {
+  .v2-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v2-side {
+    position: static;
+    max-height: none;
+  }
+
+  .v2-side .tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .v2-side .tab {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .v2-menu {
+    display: none;
+  }
+}
