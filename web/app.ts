@@ -566,7 +566,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 35) return null;
+    if (parsed.version < 1 || parsed.version > 36) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -642,14 +642,15 @@ function loadSave(): SaveState | null {
     if (!parsed.achievements) parsed.achievements = {};
     if (!parsed.seasonGoals) parsed.seasonGoals = {};
     if (!parsed.injuryHistory) parsed.injuryHistory = [];
-    if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1, stadium: 1 };
+    if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1, stadium: 1, youth: 1 };
     if (!parsed.facilities.stadium) parsed.facilities.stadium = 1;
+    if (!parsed.facilities.youth) parsed.facilities.youth = 1;
     if (!parsed.loans) parsed.loans = [];
     if (parsed.managerReputation === undefined) parsed.managerReputation = 50;
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 35;
+    parsed.version = 36;
     return parsed;
   } catch {
     return null;
@@ -1324,7 +1325,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     achievements: {},
     seasonGoals: {},
     injuryHistory: [],
-    facilities: { training: 1, medical: 1, stadium: 1 },
+    facilities: { training: 1, medical: 1, stadium: 1, youth: 1 },
     loans: [],
     managerReputation: 50,
     lastRatings: {},
@@ -2468,6 +2469,12 @@ function renderTrainingTab(panel: HTMLElement, team: Team): void {
       desc: `扩建看台（当前 ${stadiumCapacity(teamById.get(state.teamId)!).toLocaleString('en-US')} 座）`,
       base: 40,
     },
+    {
+      key: 'youth' as const,
+      name: '青训营',
+      desc: '每年小将的初始能力与潜力更高',
+      base: 20,
+    },
   ];
   for (const item of facilityInfo) {
     const level = state.facilities[item.key];
@@ -3026,7 +3033,8 @@ function generateYouth(team: Team): Player[] {
 
     const position = positions[i % positions.length];
     const age = 16 + Math.floor(rand() * 4);
-    const base = 46 + rand() * 10;
+    const youthLevel = state?.facilities.youth ?? 1;
+    const base = 46 + rand() * 10 + (youthLevel - 1) * 2;
     const attributes = {} as Player['attributes'];
     for (const key of ATTRIBUTE_KEYS) {
       const profile = ATTRIBUTE_PROFILE[position][key];
@@ -3044,7 +3052,10 @@ function generateYouth(team: Team): Player[] {
       attributes,
       overall: Math.round(weightedOverall(position, attributes)),
     };
-    const potential = Math.min(90, Math.round(youthPlayer.overall + 14 + rand() * 16));
+    const potential = Math.min(
+      95,
+      Math.round(youthPlayer.overall + 14 + rand() * 16 + (youthLevel - 1) * 2),
+    );
     if (state) state.potential[youthPlayer.id] = potential;
     players.push(youthPlayer);
   }

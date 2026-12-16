@@ -179,8 +179,8 @@ export interface SaveState {
     season: number;
     round: number;
   }[];
-  /** 设施等级：训练场 / 医疗中心 / 球场 */
-  facilities: { training: number; medical: number; stadium: number };
+  /** 设施等级：训练场 / 医疗中心 / 球场 / 青训营 */
+  facilities: { training: number; medical: number; stadium: number; youth: number };
   /** 本赛季租借来的球员 */
   loans: { playerId: string; name: string; parentId: string; untilSeason: number }[];
   /** 主教练声望 0-100，影响球员是否愿意加盟 */
