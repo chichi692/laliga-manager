@@ -69,10 +69,14 @@ export interface SaveState {
   europe: EuropeState | null;
   /** 欧联杯 */
   europa: EuropeState | null;
+  /** 欧协联 */
+  conference: EuropeState | null;
   /** 是否有一场欧战在等玩家 */
   pendingEurope: boolean;
   /** 是否有一场欧联在等玩家 */
   pendingEuropa: boolean;
+  /** 是否有一场欧协联在等玩家 */
+  pendingConference: boolean;
   /** 上赛季五大联赛最终排名（队 id 顺序） */
   worldTables: Record<string, string[]>;
   /** 是否有一场杯赛在等玩家 */

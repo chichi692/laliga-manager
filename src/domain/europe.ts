@@ -8,7 +8,7 @@ import type { CupMatch } from './cup.ts';
  * 赛事插在联赛第 6、14、22、30、36 轮之后。
  */
 
-export type EuropeComp = 'ucl' | 'uel';
+export type EuropeComp = 'ucl' | 'uel' | 'uecl';
 
 export interface EuropeState {
   comp: EuropeComp;
