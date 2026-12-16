@@ -3106,6 +3106,48 @@ function completeLoan(player: Player): void {
   renderHub('transfers');
 }
 
+/** 解约金：约 38% 的球员有，价格约为身价的 1.55 倍 */
+function releaseClauseFor(player: Player): number | null {
+  const hash = [...player.id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % 1009, 11);
+  if (hash % 100 >= 38) return null;
+  return Math.round(playerValue(player) * 1.55 * 10) / 10;
+}
+
+/** 直接支付解约金，跳过砍价 */
+function payReleaseClause(player: Player): void {
+  if (!state) return;
+  if (!transferWindowOpen()) {
+    toast('转会窗已关闭');
+    return;
+  }
+  if (mySquad().length >= 26) {
+    toast('阵容已满（26 人）');
+    return;
+  }
+  const clause = releaseClauseFor(player);
+  if (clause === null) {
+    toast('这名球员没有解约金条款');
+    return;
+  }
+  const team = teamById.get(state.teamId);
+  const interest = transferInterest(player, clubAppeal());
+  if (interest === 'refuse') {
+    toast(`${player.name} 无意加盟`);
+    return;
+  }
+  const wage = demandedWage(player, interest);
+  if (wageBill() + wage > wageBudget()) {
+    toast('工资空间不足');
+    return;
+  }
+  if (state.budget < clause) {
+    toast(`预算不足，解约金需要 ${formatMoney(clause)}`);
+    return;
+  }
+  completeSign(player, clause, wage);
+  toast(`已支付 ${formatMoney(clause)} 解约金签下 ${player.name}`);
+}
+
 function renderTransfersTab(panel: HTMLElement): void {
   if (!state) return;
   const open = transferWindowOpen();
@@ -3237,6 +3279,14 @@ function renderTransfersTab(panel: HTMLElement): void {
       loanBtn.disabled = blocked || interest === 'refuse' || player.age > 24 || player.overall > 82;
       loanBtn.addEventListener('click', () => completeLoan(player));
 
+      const clause = releaseClauseFor(player);
+      const clauseBtn = h('button', {
+        class: 'btn btn-sm',
+        text: clause === null ? '无解约金' : '解约金',
+      }) as HTMLButtonElement;
+      clauseBtn.disabled = clause === null || interest === 'refuse' || (clause ?? 0) > state.budget;
+      clauseBtn.addEventListener('click', () => payReleaseClause(player));
+
       const neg = state.negotiations[player.id];
       const dealCell = h('td');
       if (neg && neg.dead) {
@@ -3264,7 +3314,7 @@ function renderTransfersTab(panel: HTMLElement): void {
         h('td', { text: formatMoney(price) }),
         h('td', {}, [h('span', { class: `interest ${interestClass}`, text: interestText })]),
         h('td', {}, [input]),
-        h('td', {}, [h('div', { style: { display: 'flex', gap: '4px' } }, [btn, loanBtn])]),
+        h('td', {}, [h('div', { style: { display: 'flex', gap: '4px' } }, [btn, loanBtn, clauseBtn])]),
         dealCell,
       );
       tbody.append(tr);
@@ -5430,6 +5480,16 @@ function applyTacticsParams(): void {
         playerValue(player) * 0.15 <= state!.budget,
     );
     if (target) completeLoan(target);
+  }
+
+  if (params.get('buyout') === '1' && state) {
+    const target = marketList().find(
+      (player) =>
+        releaseClauseFor(player) !== null &&
+        (releaseClauseFor(player) ?? 0) <= state!.budget &&
+        transferInterest(player, clubAppeal()) !== 'refuse',
+    );
+    if (target) payReleaseClause(target);
   }
 
   if (params.get('sacked') === '1' && state) {
