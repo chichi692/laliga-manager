@@ -4377,7 +4377,9 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
               ? ' injury'
               : event.type === 'red'
                 ? ' red'
-                : '';
+                : event.type === 'var'
+                  ? ' var'
+                  : '';
     const row = h('div', { class: `event${kind}`.trim() }, [
       h('div', { class: 'min', text: `${event.minute}'` }),
       h('div', { text: event.text ?? '' }),
@@ -4393,6 +4395,7 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
     cross: '边路传中',
     longshot: '禁区外远射',
     setpiece: '定位球',
+    penalty: '点球',
   };
 
   async function showScene(event: MatchEvent): Promise<void> {

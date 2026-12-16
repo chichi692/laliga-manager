@@ -7,7 +7,7 @@
  * - 全部为纯函数，好测也好改
  */
 
-export type AttackKind = 'counter' | 'through' | 'cross' | 'longshot' | 'setpiece';
+export type AttackKind = 'counter' | 'through' | 'cross' | 'longshot' | 'setpiece' | 'penalty';
 
 export interface ShotContext {
   minute: number;
@@ -55,6 +55,11 @@ export function goalText(ctx: ShotContext, rand: () => number, home: number, awa
       `角球开出，${scorer}在门前混战中捅射破门！`,
       `${assistName}开出任意球，${scorer}抢点头球得手！`,
       `战术角球配合，${scorer}近距离推射入网！`,
+    ],
+    penalty: [
+      `${scorer}站在点球点前，骗过${keeper}，稳稳罚进！`,
+      `${scorer}主罚点球，大力抽射中路得手！`,
+      `点球！${scorer}冷静推射死角，球进了！`,
     ],
   };
   const body = pick(rand, openers[ctx.kind]);

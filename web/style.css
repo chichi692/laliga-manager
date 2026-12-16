@@ -2120,3 +2120,13 @@ body {
 .checkbox-row input {
   accent-color: #2dd874;
 }
+
+/* ---------- 争议判罚 ---------- */
+
+.event.var {
+  color: #fbbf24;
+}
+
+.event.var .min {
+  color: #fbbf24;
+}

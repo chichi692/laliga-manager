@@ -144,6 +144,7 @@ const BASE_XG: Record<AttackKind, number> = {
   cross: 0.11,
   longshot: 0.05,
   setpiece: 0.12,
+  penalty: 0.76,
 };
 
 function weightedPick<T>(rand: () => number, items: { item: T; weight: number }[]): T {
@@ -512,7 +513,8 @@ function pushEvent(state: MatchState, event: MatchEvent): void {
     event.type === 'substitution' ||
     event.type === 'card' ||
     event.type === 'injury' ||
-    event.type === 'red'
+    event.type === 'red' ||
+    event.type === 'var'
   ) {
     state.events.push(event);
   }
@@ -619,6 +621,12 @@ function simulateMinute(state: MatchState, minute: number, rand: () => number): 
       item: 'setpiece' as AttackKind,
       weight: attacker.tactics.setPiece === 'far' ? 11 : attacker.tactics.setPiece === 'near' ? 10 : 7,
     },
+    {
+      item: 'penalty' as AttackKind,
+      weight:
+        0.9 *
+        (state.conditions.referee === 'strict' ? 1.8 : state.conditions.referee === 'lenient' ? 0.5 : 1),
+    },
   ]);
   const shooter = pickShooter(attacker.xi, rand);
   const assist = rand() < 0.72 ? pickAssist(attacker.xi, rand, shooter.id) : undefined;
@@ -654,7 +662,11 @@ function simulateMinute(state: MatchState, minute: number, rand: () => number): 
     xg *= 0.97;
   }
   xg *= 0.9 + rand() * 0.2;
-  xg = clamp(xg, 0.02, 0.75);
+  // 点球：固定高概率，不受门将和射手属性影响
+  if (kind === 'penalty') {
+    xg = 0.76 * (attacker.isHome ? 1.02 : 0.98) * (0.95 + rand() * 0.1);
+  }
+  xg = clamp(xg, 0.02, 0.85);
 
   const controlled = state.controlledTeamId;
   if (
@@ -717,6 +729,21 @@ function resolveShot(
   const goal = rand() < xg;
 
   if (goal) {
+    // VAR 介入：少量进球会被改判无效
+    if (rand() < 0.035) {
+      attacker.onTarget += 1;
+      pushEvent(state, {
+        minute,
+        type: 'var',
+        teamId: attacker.team.teamId,
+        playerId: shooter.id,
+        xg,
+        text: state.detailed
+          ? `VAR 介入：${shooter.name} 的进球因越位被判无效，比分不变！`
+          : undefined,
+      });
+      return;
+    }
     attacker.goals += 1;
     attacker.onTarget += 1;
     const scene = state.detailed ? buildScene(kind, rand, attacker.team.teamId, defender.team.teamId) : undefined;

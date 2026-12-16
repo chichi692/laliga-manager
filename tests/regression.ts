@@ -161,6 +161,27 @@ check('转会分期：首付三分之一，余款两年付清', () => {
   assert.equal(Math.round((plan.down + plan.perSeason * 2) * 10) / 10, 30);
 });
 
+check('比赛会出现 VAR 改判', () => {
+  const league = buildLeague();
+  const rm = league.find((entry) => entry.team.id === 'real-madrid');
+  const bar = league.find((entry) => entry.team.id === 'barcelona');
+  assert.ok(rm && bar);
+
+  let found = 0;
+  for (let i = 0; i < 80; i++) {
+    const state = createMatch(
+      { teamId: rm.team.id, teamName: rm.team.name, players: rm.players },
+      { teamId: bar.team.id, teamName: bar.team.name, players: bar.players },
+      seededRandom(`var-${i}`),
+      false,
+    );
+    playMinutes(state, 90);
+    const detail = finishMatch(state);
+    found += detail.events.filter((event) => event.type === 'var').length;
+  }
+  assert.ok(found > 0, '80 场里没有一次 VAR');
+});
+
 check('2026-27 联赛结构与升降级', () => {
   assert.equal(TEAMS_BY_LEAGUE.pl.length, 20);
   assert.equal(TEAMS_BY_LEAGUE.laliga.length, 20);

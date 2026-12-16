@@ -148,6 +148,7 @@ export type MatchEventType =
   | 'card'
   | 'injury'
   | 'red'
+  | 'var'
   | 'substitution'
   | 'halftime'
   | 'fulltime';
