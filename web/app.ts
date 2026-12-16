@@ -348,6 +348,19 @@ function processRoundAftermath(detail: DetailedMatch): void {
     }
   }
 
+  // 比赛内伤病 / 红牌
+  for (const event of detail.events) {
+    if (!event.playerId || event.teamId !== myId) continue;
+    if (event.type === 'injury') {
+      const rand = seededRandom(`evt-injury:${state.seed}:${state.season}:${state.round}:${event.playerId}`);
+      const weeks = 1 + Math.floor(rand() * 3);
+      state.injuries[event.playerId] = Math.max(state.injuries[event.playerId] ?? 0, weeks);
+      state.injuryTypes[event.playerId] = rand() < 0.5 ? 'muscle' : 'knock';
+    } else if (event.type === 'red') {
+      state.suspensions[event.playerId] = Math.max(state.suspensions[event.playerId] ?? 0, 1);
+    }
+  }
+
   // 连续作战负荷：首发 +1，替补/未出场 -1
   const starters = isHome ? detail.lineups.home : detail.lineups.away;
   const squad = squadById.get(myId) ?? [];
@@ -4154,7 +4167,11 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
           ? ' ' + event.type
           : event.type === 'substitution'
             ? ' sub'
-            : '';
+            : event.type === 'injury'
+              ? ' injury'
+              : event.type === 'red'
+                ? ' red'
+                : '';
     const row = h('div', { class: `event${kind}`.trim() }, [
       h('div', { class: 'min', text: `${event.minute}'` }),
       h('div', { text: event.text ?? '' }),

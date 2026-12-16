@@ -2047,3 +2047,22 @@ body {
     font-size: 11px;
   }
 }
+
+/* ---------- 比赛内伤病/红牌 ---------- */
+
+.event.injury .text,
+.event.injury {
+  color: #fbbf24;
+}
+
+.event.red {
+  color: #f87171;
+}
+
+.event.red .min {
+  color: #f87171;
+}
+
+.event.injury .min {
+  color: #fbbf24;
+}

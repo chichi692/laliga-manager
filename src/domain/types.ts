@@ -146,6 +146,8 @@ export type MatchEventType =
   | 'miss'
   | 'corner'
   | 'card'
+  | 'injury'
+  | 'red'
   | 'substitution'
   | 'halftime'
   | 'fulltime';

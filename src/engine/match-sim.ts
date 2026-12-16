@@ -499,7 +499,9 @@ function pushEvent(state: MatchState, event: MatchEvent): void {
     state.detailed ||
     event.type === 'goal' ||
     event.type === 'substitution' ||
-    event.type === 'card'
+    event.type === 'card' ||
+    event.type === 'injury' ||
+    event.type === 'red'
   ) {
     state.events.push(event);
   }
@@ -528,6 +530,43 @@ function simulateMinute(state: MatchState, minute: number, rand: () => number): 
       playerId: offender.id,
       text: state.detailed ? cardText(offender.name, rand) : undefined,
     });
+  }
+
+  // 伤病：球员带伤坚持，球队攻防系数略微下降
+  if (rand() < 0.0012) {
+    const side = sides[rand() < homeShare ? 0 : 1];
+    if (side.xi.length > 0) {
+      const player = side.xi[Math.floor(rand() * side.xi.length)];
+      side.boosts.xg = (side.boosts.xg ?? 1) * 0.97;
+      side.boosts.defenseXg = (side.boosts.defenseXg ?? 1) * 1.02;
+      pushEvent(state, {
+        minute,
+        type: 'injury',
+        teamId: side.team.teamId,
+        playerId: player.id,
+        text: state.detailed ? `${player.name} 受伤倒地，咬牙坚持比赛。` : undefined,
+      });
+    }
+  }
+
+  // 红牌：直接少打一人，重算球队评分
+  if (rand() < 0.0006) {
+    const side = sides[rand() < homeShare ? 0 : 1];
+    const candidates = side.xi.filter((player) => player.position !== 'GK');
+    if (candidates.length > 0 && side.xi.length > 8) {
+      const player = candidates[Math.floor(rand() * candidates.length)];
+      side.xi = side.xi.filter((item) => item.id !== player.id);
+      side.cards += 1;
+      side.rating = rateXI(side.xi, side.tactics);
+      state.homeShare = controlShare(sides);
+      pushEvent(state, {
+        minute,
+        type: 'red',
+        teamId: side.team.teamId,
+        playerId: player.id,
+        text: state.detailed ? `红牌！${player.name} 被直接罚下，球队少打一人。` : undefined,
+      });
+    }
   }
 
   const attackingIndex = rand() < homeShare ? 0 : 1;
