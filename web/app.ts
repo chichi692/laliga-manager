@@ -437,6 +437,30 @@ function processRoundAftermath(detail: DetailedMatch): void {
 }
 
 /** 一周的体能循环：比赛日 → 恢复 → 训练 → 恢复，按天结算 */
+/** 国际比赛日：每个窗口抽调队内最强的 3 人，归队后体能下降、有小伤风险 */
+const INTERNATIONAL_WINDOWS = [4, 12, 26];
+
+function internationalBreakIfDue(): void {
+  if (!state) return;
+  const nextRound = state.round + 1;
+  if (!INTERNATIONAL_WINDOWS.includes(nextRound)) return;
+
+  const squad = squadById.get(state.teamId) ?? [];
+  const called = [...squad].sort((a, b) => b.overall - a.overall).slice(0, 3);
+  if (called.length === 0) return;
+
+  const rand = seededRandom(`intl:${state.seed}:${state.season}:${nextRound}`);
+  for (const player of called) {
+    state.condition[player.id] = Math.max(20, (state.condition[player.id] ?? 100) - 15);
+    if (rand() < 0.18) {
+      state.injuries[player.id] = Math.max(state.injuries[player.id] ?? 0, 1);
+      state.injuryTypes[player.id] = 'knock';
+    }
+  }
+  state.morale = Math.min(100, state.morale + 1);
+  toast(`国际比赛日：${called.map((player) => player.name).join('、')} 归队，体能下降`);
+}
+
 function applyWeeklyCycle(starterIds: string[]): void {
   if (!state) return;
   const squad = squadById.get(state.teamId) ?? [];
@@ -3662,6 +3686,12 @@ function renderMissionTab(panel: HTMLElement, team: Team): void {
       h('span', { text: `${state.boardConfidence} / 100${state.boardConfidence <= 30 ? '（危险）' : ''}` }),
     ]),
     h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '球场容量' }),
+      h('span', {
+        text: `${stadiumCapacity(teamById.get(state.teamId)!).toLocaleString('en-US')} 人`,
+      }),
+    ]),
+    h('div', { class: 'board-row' }, [
       h('span', { class: 'muted', text: '本赛季门票' }),
       h('span', { text: formatMoney(state.finances.gate) }),
     ]),
@@ -4994,10 +5024,19 @@ function conditionsFor(homeId: string, awayId: string): MatchConditions {
 }
 
 /** 主场门票收入（百万欧元）：容量按球队强度估算，上座率跟球迷支持度走 */
-function gateIncome(team: Team): number {
-  const capacity = 18000 + team.strength * 450;
-  const attendance = Math.min(1, 0.6 + (state?.fans ?? 60) / 250);
-  const price = 35;
+/** 球场容量：按球队强度估算 */
+function stadiumCapacity(team: Team): number {
+  return 12000 + team.strength * 500;
+}
+
+/** 主场门票收入（百万欧元）：容量 × 上座率 × 票价，对手越强上座越高 */
+function gateIncome(team: Team, opponentId: string): number {
+  const capacity = stadiumCapacity(team);
+  const opponent = teamById.get(opponentId);
+  const attraction =
+    0.55 + (state?.fans ?? 60) / 300 + ((opponent?.strength ?? 70) - 65) / 200;
+  const attendance = Math.min(1, Math.max(0.35, attraction));
+  const price = 38;
   return Math.round((capacity * attendance * price) / 100000) / 10;
 }
 
@@ -5060,6 +5099,7 @@ function commitRound(detail: DetailedMatch): void {
   }
   processRoundAftermath(detail);
   applyWeeklyCycle(starters);
+  internationalBreakIfDue();
 
   state.results.push(...results);
 
@@ -5106,7 +5146,10 @@ function commitRound(detail: DetailedMatch): void {
 
   // 主场门票收入
   if (detail.homeId === state.teamId) {
-    const gate = gateIncome(teamById.get(state.teamId) ?? teamById.get(detail.homeId)!);
+    const gate = gateIncome(
+      teamById.get(state.teamId) ?? teamById.get(detail.homeId)!,
+      detail.awayId,
+    );
     state.budget = Math.round((state.budget + gate) * 10) / 10;
     state.finances.gate = Math.round((state.finances.gate + gate) * 10) / 10;
   }
@@ -5411,6 +5454,7 @@ function fastForward(rounds: number): void {
     }
     if (userDetail) processRoundAftermath(userDetail);
     applyWeeklyCycle(userStarters);
+    internationalBreakIfDue();
     state.round += 1;
     rebuildWorld();
     runAiTransfers();
@@ -5891,6 +5935,10 @@ if (scenarioParam) {
             ),
             leagueSizes: Object.fromEntries(
               (TEAMS_BY_LEAGUE[state.leagueId] ?? []).map((team) => [team.short, squadById.get(team.id)?.length ?? 0]),
+            ),
+            minCondition: Math.min(
+              100,
+              ...Object.values(state.condition),
             ),
           },
           null,
