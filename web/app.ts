@@ -1373,6 +1373,26 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
   renderHub(tab);
 }
 
+/** 接受豪门邀请：保留队史、成就与声望，在新俱乐部开启新生涯 */
+function acceptJobOffer(club: Team): void {
+  if (!state) return;
+  const meta = {
+    history: state.history,
+    achievements: state.achievements,
+    managerReputation: state.managerReputation,
+    records: state.records,
+  };
+  startNewGame(club.id);
+  if (!state) return;
+  state.history = meta.history;
+  state.achievements = meta.achievements;
+  state.managerReputation = meta.managerReputation;
+  state.records = meta.records;
+  persist();
+  toast(`你成为 ${club.name} 的主教练`);
+  renderHub('table');
+}
+
 /* 主页                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -5496,6 +5516,11 @@ function applyTacticsParams(): void {
     state.sacked = true;
   }
 
+  const reputationParam = params.get('reputation');
+  if (reputationParam && state) {
+    state.managerReputation = Math.max(0, Math.min(100, Number(reputationParam) || 70));
+  }
+
   const faParam = params.get('fa');
   if (faParam === '1' && state) {
     const others = (TEAMS_BY_LEAGUE[state.leagueId] ?? []).filter(
@@ -5707,6 +5732,48 @@ function renderSeasonEnd(table: TableRow[]): void {
       ]),
     );
     return;
+  }
+
+  // 豪门邀请：声望足够高时，更大的俱乐部会来挖人
+  if (state.managerReputation >= 65) {
+    const currentStrength = team?.strength ?? 70;
+    const offers = ALL_TEAMS.filter(
+      (club) => club.id !== state!.teamId && club.strength >= currentStrength + 5,
+    )
+      .sort((a, b) => b.strength - a.strength)
+      .slice(0, 2);
+    if (offers.length > 0) {
+      if (params.get('acceptoffer') === '1' && offers[0]) {
+        acceptJobOffer(offers[0]);
+        return;
+      }
+      const offerCard = h('div', { class: 'card' }, [
+        h('div', { class: 'card-title', text: '豪门邀请' }),
+        h('div', {
+          class: 'muted small',
+          text: '你的声望引起了更大俱乐部的注意。接受后会以该俱乐部开启新的执教生涯，保留队史、成就与声望。',
+        }),
+      ]);
+      for (const club of offers) {
+        offerCard.append(
+          h('div', { class: 'contract-row' }, [
+            h('span', { class: 'contract-name', text: club.name }),
+            h('span', {
+              class: 'muted small',
+              text: `强度 ${club.strength} · ${LEAGUE_BY_ID.get(club.leagueId)?.short ?? ''}`,
+            }),
+            h('button', {
+              class: 'btn btn-sm',
+              text: '接受邀请',
+              on: {
+                click: () => acceptJobOffer(club),
+              },
+            }),
+          ]),
+        );
+      }
+      app.append(offerCard);
+    }
   }
 
   app.append(
