@@ -30,7 +30,11 @@ node server.ts
 node tools/build-release.ts
 ```
 
-产物在 `release/FootballManager/`，包含游戏源码 + 内置 `runtime/node.exe` + `启动游戏.cmd` + `说明.txt`。整个文件夹复制到任意 Windows 10/11 电脑，双击 `启动游戏.cmd` 即可游玩，断网也能玩。
+产物在 `release/FootballManager/`，包含游戏源码 + 内置 `runtime/node.exe` + `启动游戏.cmd` + `创建桌面快捷方式.cmd` + `说明.txt`。整个文件夹复制到任意 Windows 10/11 电脑，双击即可游玩，断网也能玩。
+
+- `启动游戏.cmd` 会用 Edge/Chrome 的 **应用窗口模式** 打开，没有地址栏和标签页，看起来就是一个独立桌面应用
+- `创建桌面快捷方式.cmd` 会在桌面生成带图标的快捷方式，之后从桌面启动
+- 关闭黑色命令行窗口即结束游戏，存档仍在浏览器本地
 
 ## 存档与设置
 

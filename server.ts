@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { extname, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -69,12 +70,40 @@ const server = createServer(async (request, response) => {
   }
 });
 
-/** 启动后自动打开浏览器；设置 NO_OPEN=1 可关闭。 */
+/** 启动后自动打开浏览器；设置 NO_OPEN=1 可关闭。
+ *  APP=1 时优先用 Edge/Chrome 的 --app 模式，打开无地址栏的应用窗口。 */
 function openBrowser(url: string): void {
   if (process.env.NO_OPEN === '1') return;
   try {
+    if (process.platform === 'win32') {
+      if (process.env.APP === '1') {
+        const candidates = [
+          'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+          'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+          'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        ];
+        const browser = candidates.find((candidate) => existsSync(candidate));
+        if (browser) {
+          const child = spawn(
+            browser,
+            [`--app=${url}`, '--window-size=1280,860', '--window-position=80,40'],
+            { detached: true, stdio: 'ignore' },
+          );
+          child.unref();
+          return;
+        }
+      }
+      const child = spawn('cmd', ['/c', 'start', '', url], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      return;
+    }
+
     const command =
-      process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+      process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
     const child = spawn(command[0] as string, command[1] as string[], {
       detached: true,
       stdio: 'ignore',

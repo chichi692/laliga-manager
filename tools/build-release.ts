@@ -29,7 +29,7 @@ for (const target of ['server.ts', 'package.json', 'README.md', 'ROADMAP.md', 'w
 fs.mkdirSync(path.join(out, 'runtime'), { recursive: true });
 fs.copyFileSync(process.execPath, path.join(out, 'runtime', 'node.exe'));
 
-// 启动器：纯 ASCII，避免 cmd 编码问题
+// 启动器：纯 ASCII，APP=1 让服务器用 Edge/Chrome 应用窗口打开
 const launcher = `@echo off
 cd /d "%~dp0"
 if not exist "runtime\\node.exe" (
@@ -38,20 +38,33 @@ if not exist "runtime\\node.exe" (
   exit /b 1
 )
 title Football Manager 2026-27
+set APP=1
 "runtime\\node.exe" server.ts
 pause
 `;
 fs.writeFileSync(path.join(out, '启动游戏.cmd'), launcher, 'latin1');
 
+// 桌面快捷方式安装器
+const shortcut = `@echo off
+cd /d "%~dp0"
+powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $desktop = [Environment]::GetFolderPath('Desktop'); $lnk = Join-Path $desktop 'Football Manager 2026-27.lnk'; $s = $ws.CreateShortcut($lnk); $s.TargetPath = Join-Path (Get-Location) '启动游戏.cmd'; $s.WorkingDirectory = (Get-Location).Path; $s.IconLocation = Join-Path (Get-Location) 'web\\icon.ico'; $s.Description = 'Football Manager 2026-27'; $s.Save(); Write-Host ('Shortcut created: ' + $lnk)"
+pause
+`;
+fs.writeFileSync(path.join(out, '创建桌面快捷方式.cmd'), shortcut, 'latin1');
+
 const guide = `五大联赛经理 2026-27 · 便携版
 
 【怎么玩】
-双击「启动游戏.cmd」，会自动打开浏览器进入游戏。
+双击「启动游戏.cmd」或桌面快捷方式，会自动打开无地址栏的应用窗口。
 关闭黑色命令行窗口即停止游戏。
+
+【安装到桌面】
+双击「创建桌面快捷方式.cmd」，会在桌面生成 Football Manager 2026-27 快捷方式，
+带游戏图标，之后从桌面双击即可。
 
 【需要什么】
 不需要安装 Node 或任何环境，运行时已经打在 runtime\\node.exe 里。
-系统要求：Windows 10/11，浏览器（Chrome / Edge）。
+系统要求：Windows 10/11，浏览器（Edge 或 Chrome，用于应用窗口）。
 
 【存档在哪】
 存档保存在浏览器 localStorage（键名 laliga-manager-v1），
