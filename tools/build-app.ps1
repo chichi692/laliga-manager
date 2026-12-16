@@ -39,6 +39,15 @@ try {
 
   $size = [math]::Round((Get-Item $exe).Length / 1MB, 1)
   Write-Output "窗口应用构建完成：$exe（$size MB）"
+
+  # 同目录生成快捷方式安装器
+  $shortcut = @"
+@echo off
+cd /d "%~dp0"
+powershell -NoProfile -Command "`$ws = New-Object -ComObject WScript.Shell; `$desktop = [Environment]::GetFolderPath('Desktop'); `$lnk = Join-Path `$desktop 'Football Manager 2026-27.lnk'; `$s = `$ws.CreateShortcut(`$lnk); `$s.TargetPath = Join-Path (Get-Location) 'FootballManagerApp.exe'; `$s.WorkingDirectory = (Get-Location).Path; `$s.IconLocation = (Join-Path (Get-Location) 'web\icon.ico'); `$s.Description = 'Football Manager 2026-27'; `$s.Save(); Write-Host ('Shortcut created: ' + `$lnk)"
+pause
+"@
+  Set-Content -Path (Join-Path $root 'release\创建桌面快捷方式.cmd') -Value $shortcut -Encoding ASCII
 }
 finally {
   Pop-Location
