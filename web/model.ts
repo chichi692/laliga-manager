@@ -146,7 +146,14 @@ export interface SaveState {
   /** 董事会信心 0-100 */
   boardConfidence: number;
   /** 本赛季收入明细（百万欧元） */
-  finances: { gate: number; prize: number; sponsor: number };
+  finances: { gate: number; prize: number; sponsor: number; installments: number };
+  /** 尚未付清的转会分期 */
+  installments: {
+    player: string;
+    club: string;
+    perSeason: number;
+    seasonsLeft: number;
+  }[];
   /** 本赛季赞助合同 */
   sponsor: SponsorContract | null;
   /** 是否已被中途解雇 */

@@ -17,6 +17,7 @@ import { seededRandom } from '../src/domain/rng.ts';
 import { aiTactics, styleOf } from '../src/domain/club.ts';
 import { ROGUE_CARDS, aggregateBoosts, draftCards, opponentFor, runScore } from '../src/domain/rogue.ts';
 import { EUROPE_CHECKPOINTS, createEurope, simulateEuropeStage, userEuropeMatch } from '../src/domain/europe.ts';
+import { installmentPlan } from '../src/domain/finance.ts';
 
 let passed = 0;
 
@@ -150,6 +151,14 @@ check('天气与裁判条件会写入比赛', () => {
 
 check('定位球战术可选且默认存在', () => {
   assert.ok(['near', 'far', 'short'].includes(DEFAULT_TACTICS.setPiece));
+});
+
+check('转会分期：首付三分之一，余款两年付清', () => {
+  const plan = installmentPlan(30);
+  assert.equal(plan.down, 10);
+  assert.equal(plan.perSeason, 10);
+  assert.equal(plan.seasonsLeft, 2);
+  assert.equal(Math.round((plan.down + plan.perSeason * 2) * 10) / 10, 30);
 });
 
 check('2026-27 联赛结构与升降级', () => {

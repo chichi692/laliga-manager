@@ -50,6 +50,7 @@ import {
 } from '../src/domain/calendar.ts';
 import { evaluateBoard } from '../src/domain/board.ts';
 import { createNegotiation, evaluateOffer } from '../src/domain/negotiation.ts';
+import { installmentPlan } from '../src/domain/finance.ts';
 import type { NegotiationState } from '../src/domain/negotiation.ts';
 import {
   INSTRUCTION_OPTIONS,
@@ -480,7 +481,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 29) return null;
+    if (parsed.version < 1 || parsed.version > 30) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -543,8 +544,10 @@ function loadSave(): SaveState | null {
     if (!parsed.youth) parsed.youth = [];
     if (!parsed.potential) parsed.potential = {};
     if (parsed.boardConfidence === undefined) parsed.boardConfidence = 60;
-    if (!parsed.finances) parsed.finances = { gate: 0, prize: 0, sponsor: 0 };
+    if (!parsed.finances) parsed.finances = { gate: 0, prize: 0, sponsor: 0, installments: 0 };
     if (!parsed.finances.sponsor) parsed.finances.sponsor = 0;
+    if (!parsed.finances.installments) parsed.finances.installments = 0;
+    if (!parsed.installments) parsed.installments = [];
     if (parsed.sponsor === undefined) parsed.sponsor = null;
     if (parsed.sacked === undefined) parsed.sacked = false;
     if (!parsed.history) parsed.history = [];
@@ -556,7 +559,7 @@ function loadSave(): SaveState | null {
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 29;
+    parsed.version = 30;
     return parsed;
   } catch {
     return null;
@@ -1233,7 +1236,8 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     youth: [],
     potential: {},
     boardConfidence: 60,
-    finances: { gate: 0, prize: 0, sponsor: 0 },
+    finances: { gate: 0, prize: 0, sponsor: 0, installments: 0 },
+    installments: [],
     sponsor: null,
     sacked: false,
     history: [],
@@ -2519,14 +2523,23 @@ function runAiTransfers(): void {
   rebuildWorld();
 }
 
-function completeSign(player: Player, fee: number, wage: number): void {
+function completeSign(player: Player, fee: number, wage: number, useInstallments = false): void {
   if (!state) return;
   const seller = teamById.get(player.teamId);
   // 从所有俱乐部的“接收名单”里移除，避免同一球员出现在两家
   for (const clubId of Object.keys(state.worldAdditions)) {
     state.worldAdditions[clubId] = state.worldAdditions[clubId].filter((item) => item.id !== player.id);
   }
-  state.budget = Math.round((state.budget - fee) * 10) / 10;
+  const plan = useInstallments && fee >= 15 ? installmentPlan(fee) : null;
+  state.budget = Math.round((state.budget - (plan ? plan.down : fee)) * 10) / 10;
+  if (plan) {
+    state.installments.push({
+      player: player.name,
+      club: seller?.short ?? '原俱乐部',
+      perSeason: plan.perSeason,
+      seasonsLeft: plan.seasonsLeft,
+    });
+  }
   state.transfersOut.push(player.id);
   state.transfersIn.push({ ...player, teamId: state.teamId });
   state.transferLog.unshift({
@@ -2541,7 +2554,11 @@ function completeSign(player: Player, fee: number, wage: number): void {
   delete state.negotiations[player.id];
   rebuildWorld();
   persist();
-  toast(`已从 ${seller?.short ?? '原俱乐部'} 签下 ${player.name}：${formatMoney(fee)}，年薪 ${formatMoney(wage)}`);
+  toast(
+    `已从 ${seller?.short ?? '原俱乐部'} 签下 ${player.name}：${formatMoney(fee)}${
+      plan ? `（首付 ${formatMoney(plan.down)}，剩余分 2 年）` : ''
+    }，年薪 ${formatMoney(wage)}`,
+  );
   renderHub('transfers');
 }
 
@@ -2822,7 +2839,7 @@ function openNegotiation(player: Player): void {
       const wage = demandedWage(player, transferInterest(player, team.strength));
       window.setTimeout(() => {
         overlay.remove();
-        completeSign(player, outcome.price, wage);
+        completeSign(player, outcome.price, wage, installmentInput.checked);
       }, 450);
       return;
     } else if (outcome.status === 'counter') {
@@ -2855,7 +2872,16 @@ function openNegotiation(player: Player): void {
   });
 
   leaveBtn.addEventListener('click', close);
-  footer.append(input, send, acceptBtn, leaveBtn, quick);
+  const installmentInput = h('input') as HTMLInputElement;
+  installmentInput.type = 'checkbox';
+  installmentInput.id = 'installment-opt';
+  const installmentLabel = h('label', { class: 'checkbox-row' }, [
+    installmentInput,
+    h('span', { text: '分期付款（首付 1/3，剩余分 2 年，仅限 15M 以上）' }),
+  ]);
+  installmentLabel.htmlFor = 'installment-opt';
+
+  footer.append(input, send, acceptBtn, leaveBtn, quick, installmentLabel);
 
   renderChat();
   refreshButtons();
@@ -3720,6 +3746,10 @@ function renderMissionTab(panel: HTMLElement, team: Team): void {
           ? `${state.sponsor.name} · ${formatMoney(state.finances.sponsor)}`
           : formatMoney(state.finances.sponsor),
       }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '分期支出' }),
+      h('span', { text: formatMoney(state.finances.installments) }),
     ]),
     h('div', { class: 'board-row' }, [
       h('span', { class: 'muted', text: '转会预算' }),
@@ -5808,8 +5838,21 @@ function renderSeasonEnd(table: TableRow[]): void {
             );
             const sponsorPaid = sponsorBonus(finalPosition, goalsScored);
             state.budget = Math.round((state.budget + prize + sponsorPaid) * 10) / 10;
-            state.finances = { gate: 0, prize, sponsor: sponsorPaid };
+            state.finances = { gate: 0, prize, sponsor: sponsorPaid, installments: 0 };
             state.sponsor = null;
+
+            // 转会分期：新赛季扣本赛季应付部分
+            let installmentPaid = 0;
+            state.installments = state.installments.filter((item) => {
+              state.budget = Math.round((state.budget - item.perSeason) * 10) / 10;
+              installmentPaid = Math.round((installmentPaid + item.perSeason) * 10) / 10;
+              item.seasonsLeft -= 1;
+              return item.seasonsLeft > 0;
+            });
+            if (installmentPaid > 0) {
+              state.finances.installments = installmentPaid;
+              toast(`本赛季分期付款支出 ${formatMoney(installmentPaid)}`);
+            }
             state.boardConfidence = Math.max(
               30,
               Math.min(85, 50 + (11 - finalPosition) * 2),

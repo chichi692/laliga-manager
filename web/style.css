@@ -2104,3 +2104,19 @@ body {
 .achievement.unlocked .achievement-state {
   color: #86efac;
 }
+
+/* ---------- 转会分期 ---------- */
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  width: 100%;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  accent-color: #2dd874;
+}
