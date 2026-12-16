@@ -566,7 +566,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 32) return null;
+    if (parsed.version < 1 || parsed.version > 33) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -643,10 +643,11 @@ function loadSave(): SaveState | null {
     if (!parsed.seasonGoals) parsed.seasonGoals = {};
     if (!parsed.injuryHistory) parsed.injuryHistory = [];
     if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1 };
+    if (!parsed.loans) parsed.loans = [];
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 32;
+    parsed.version = 33;
     return parsed;
   } catch {
     return null;
@@ -1322,6 +1323,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     seasonGoals: {},
     injuryHistory: [],
     facilities: { training: 1, medical: 1 },
+    loans: [],
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -3034,6 +3036,66 @@ function renderYouthSection(panel: HTMLElement): void {
   panel.append(box);
 }
 
+/** 租借：24 岁以下、能力 82 以下，付 15% 身价租借费，赛季末自动归队 */
+function completeLoan(player: Player): void {
+  if (!state) return;
+  if (!transferWindowOpen()) {
+    toast('转会窗已关闭');
+    return;
+  }
+  if (mySquad().length >= 26) {
+    toast('阵容已满（26 人）');
+    return;
+  }
+  if (player.age > 24 || player.overall > 82) {
+    toast('对方只愿意出售，不出租');
+    return;
+  }
+  const team = teamById.get(state.teamId);
+  const interest = transferInterest(player, team?.strength ?? 70);
+  if (interest === 'refuse') {
+    toast(`${player.name} 无意加盟`);
+    return;
+  }
+  const { blocked } = askingFor(player);
+  if (blocked) {
+    toast(`${player.name} 是${teamById.get(player.teamId)?.short ?? '对方'}的非卖品`);
+    return;
+  }
+  const wage = playerWage(player);
+  if (wageBill() + wage > wageBudget()) {
+    toast('工资空间不足');
+    return;
+  }
+  const fee = Math.round(playerValue(player) * 0.15 * 10) / 10;
+  if (state.budget < fee) {
+    toast(`租借费需要 ${formatMoney(fee)}`);
+    return;
+  }
+  const seller = teamById.get(player.teamId);
+  state.budget = Math.round((state.budget - fee) * 10) / 10;
+  state.transfersIn.push({ ...player, teamId: state.teamId });
+  state.loans.push({
+    playerId: player.id,
+    name: player.name,
+    parentId: player.teamId,
+    untilSeason: state.season,
+  });
+  state.transferLog.unshift({
+    season: state.season,
+    round: state.round,
+    incoming: true,
+    player: player.name,
+    club: `${seller?.short ?? '原俱乐部'}（租借）`,
+    fee,
+  });
+  state.transferLog = state.transferLog.slice(0, 30);
+  rebuildWorld();
+  persist();
+  toast(`租借签下 ${player.name}，租借费 ${formatMoney(fee)}，赛季末归队`);
+  renderHub('transfers');
+}
+
 function renderTransfersTab(panel: HTMLElement): void {
   if (!state) return;
   const open = transferWindowOpen();
@@ -3161,6 +3223,10 @@ function renderTransfersTab(panel: HTMLElement): void {
       btn.disabled = blocked || interest === 'refuse';
       btn.addEventListener('click', () => openNegotiation(player));
 
+      const loanBtn = h('button', { class: 'btn btn-sm', text: '租借' }) as HTMLButtonElement;
+      loanBtn.disabled = blocked || interest === 'refuse' || player.age > 24 || player.overall > 82;
+      loanBtn.addEventListener('click', () => completeLoan(player));
+
       const neg = state.negotiations[player.id];
       const dealCell = h('td');
       if (neg && neg.dead) {
@@ -3188,7 +3254,7 @@ function renderTransfersTab(panel: HTMLElement): void {
         h('td', { text: formatMoney(price) }),
         h('td', {}, [h('span', { class: `interest ${interestClass}`, text: interestText })]),
         h('td', {}, [input]),
-        h('td', {}, [btn]),
+        h('td', {}, [h('div', { style: { display: 'flex', gap: '4px' } }, [btn, loanBtn])]),
         dealCell,
       );
       tbody.append(tr);
@@ -5338,6 +5404,17 @@ function applyTacticsParams(): void {
     state.analystRep['analyst-1'] = { correct: 3, wrong: 2, streak: 1 };
   }
 
+  if (params.get('loan') === '1' && state) {
+    const target = marketList().find(
+      (player) =>
+        player.age <= 24 &&
+        player.overall <= 82 &&
+        !askingFor(player).blocked &&
+        playerValue(player) * 0.15 <= state!.budget,
+    );
+    if (target) completeLoan(target);
+  }
+
   if (params.get('sacked') === '1' && state) {
     state.sacked = true;
   }
@@ -5563,6 +5640,15 @@ function renderSeasonEnd(table: TableRow[]): void {
         on: {
           click: () => {
             if (!state) return;
+
+            // 租借球员赛季末归队
+            if (state.loans.length > 0) {
+              const loanIds = new Set(state.loans.map((loan) => loan.playerId));
+              state.transfersIn = state.transfersIn.filter((player) => !loanIds.has(player.id));
+              state.lineup = null;
+              toast(`${state.loans.length} 名租借球员已返回原俱乐部`);
+              state.loans = [];
+            }
 
             // 合同到期：自家球员离队进入自由市场
             const expiring = mySquad().filter((player) => contractEnd(player) <= state!.season);
