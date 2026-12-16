@@ -1,6 +1,6 @@
 import { LEAGUES, LEAGUE_BY_ID, ALL_TEAMS, TEAMS_BY_LEAGUE } from '../src/data/leagues.ts';
 import { buildWorld, weightedOverall } from '../src/data/build.ts';
-import { buildSchedule, sortTable } from '../src/engine/season.ts';
+import { buildSchedule, simulateSeason, sortTable } from '../src/engine/season.ts';
 import { simulateDetailedMatch } from '../src/engine/match-sim.ts';
 import { seededRandom } from '../src/domain/rng.ts';
 import { drawPitch, playScene, setupCanvas } from './pitch.ts';
@@ -67,6 +67,14 @@ import {
   userCupMatch,
 } from '../src/domain/cup.ts';
 import type { CupMatch, CupState } from '../src/domain/cup.ts';
+import {
+  EUROPE_CHECKPOINTS,
+  createEurope,
+  europeParticipants,
+  europeRoundName,
+  simulateEuropeStage,
+  userEuropeMatch,
+} from '../src/domain/europe.ts';
 import { configureRogue, playRogueMatch, renderRogueSetup, startRogue } from './rogue.ts';
 import { configureScenarios, playScenario, renderScenarioList } from './scenarios.ts';
 import { configureContracts, renderContractSections } from './contracts.ts';
@@ -373,7 +381,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 21) return null;
+    if (parsed.version < 1 || parsed.version > 22) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -425,8 +433,11 @@ function loadSave(): SaveState | null {
       );
     }
     if (parsed.pendingCup === undefined) parsed.pendingCup = false;
+    if (parsed.europe === undefined) parsed.europe = null;
+    if (parsed.pendingEurope === undefined) parsed.pendingEurope = false;
+    if (!parsed.worldTables) parsed.worldTables = {};
 
-    parsed.version = 21;
+    parsed.version = 22;
     return parsed;
   } catch {
     return null;
@@ -670,6 +681,9 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     plan: null,
     missions: [],
     cup: null,
+    europe: null,
+    pendingEurope: false,
+    worldTables: {},
     pendingCup: false,
     training: 'recovery',
     condition: {},
@@ -706,6 +720,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     scheduleOf(team.leagueId).length,
   );
   state.cup = createCup(state.seed, TEAMS_BY_LEAGUE[team.leagueId] ?? [], teamId);
+  state.europe = europeFromStrength(state.seed, teamId);
   persist();
   renderHub(tab);
 }
@@ -888,8 +903,211 @@ function renderCupTab(panel: HTMLElement): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* 俱乐部事件（连胜 / 连败触发）                                        */
+/* 欧战                                                                */
 /* ------------------------------------------------------------------ */
+
+/** 新赛季/首季：按实力排出五大联赛前 6，凑 32 队 */
+function europeFromStrength(seed: number, userId: string): ReturnType<typeof createEurope> {
+  const order = LEAGUES.map((league) => ({
+    leagueId: league.id,
+    teamIds: [...(TEAMS_BY_LEAGUE[league.id] ?? [])]
+      .sort((a, b) => b.strength - a.strength)
+      .map((team) => team.id),
+  }));
+  return createEurope(seed, europeParticipants(order, ALL_TEAMS), userId);
+}
+
+function simulateEuropeFixture(match: CupMatch, detailed: boolean): DetailedMatch | { homeGoals: number; awayGoals: number } {
+  if (!state) return { homeGoals: 0, awayGoals: 0 };
+  const home = teamById.get(match.homeId);
+  const away = teamById.get(match.awayId);
+  const rand = seededRandom(
+    `europe:${state.seed}:${state.season}:${state.europe?.stage ?? 0}:${match.homeId}:${match.awayId}`,
+  );
+  const detail = simulateDetailedMatch(
+    {
+      teamId: match.homeId,
+      teamName: home?.name ?? match.homeId,
+      players: matchPlayers(match.homeId),
+    },
+    {
+      teamId: match.awayId,
+      teamName: away?.name ?? match.awayId,
+      players: matchPlayers(match.awayId),
+    },
+    rand,
+    detailed,
+  );
+  return detailed ? detail : { homeGoals: detail.homeGoals, awayGoals: detail.awayGoals };
+}
+
+/** 推进欧战：到检查点结算；auto=true 时玩家比赛也自动模拟 */
+function advanceEurope(auto: boolean): void {
+  if (!state?.europe) return;
+  const europe = state.europe;
+
+  while (europe.stage < 5 && state.round >= EUROPE_CHECKPOINTS[europe.stage]) {
+    const mine = userEuropeMatch(europe, state.teamId);
+    if (!auto && europe.userAlive && mine) {
+      state.pendingEurope = true;
+      return;
+    }
+    const rand = seededRandom(`europe-stage:${state.seed}:${state.season}:${europe.stage}`);
+    simulateEuropeStage(
+      europe,
+      (match) => simulateEuropeFixture(match, false) as { homeGoals: number; awayGoals: number },
+      rand,
+      state.teamId,
+    );
+    state.pendingEurope = false;
+    if (!auto) return;
+  }
+}
+
+function playEuropeMatch(): void {
+  if (!state?.europe) return;
+  const europe = state.europe;
+  const match = userEuropeMatch(europe, state.teamId);
+  if (!match) return;
+
+  const roundName = europeRoundName(europe.stage);
+  const detail = simulateEuropeFixture(match, true) as DetailedMatch;
+  match.homeGoals = detail.homeGoals;
+  match.awayGoals = detail.awayGoals;
+
+  const rand = seededRandom(`europe-stage:${state.seed}:${state.season}:${europe.stage}`);
+  simulateEuropeStage(
+    europe,
+    (other) => simulateEuropeFixture(other, false) as { homeGoals: number; awayGoals: number },
+    rand,
+    state.teamId,
+  );
+  state.pendingEurope = false;
+  persist();
+  renderEuropeResult(detail, match, roundName);
+}
+
+function renderEuropeResult(detail: DetailedMatch, match: CupMatch, roundName: string): void {
+  clear();
+  if (!state) return;
+  const advanced =
+    (match.homeId === state.teamId && (match.homeGoals ?? 0) >= (match.awayGoals ?? 0)) ||
+    (match.awayId === state.teamId && (match.awayGoals ?? 0) >= (match.homeGoals ?? 0));
+
+  app.append(
+    h('div', { class: 'final-banner' }, [
+      h('div', { class: 'muted', text: `欧战 · ${roundName}` }),
+      h('div', {
+        class: 'big',
+        text: `${teamName(match.homeId)} ${match.homeGoals} - ${match.awayGoals} ${teamName(match.awayId)}`,
+      }),
+      h('div', { class: advanced ? 'mission-pass' : 'mission-fail', text: advanced ? '晋级' : '出局' }),
+    ]),
+  );
+
+  const goals = detail.events.filter((event) => event.type === 'goal' && event.text);
+  if (goals.length > 0) {
+    const list = h('div', { class: 'card' }, [h('div', { class: 'card-title', text: '进球' })]);
+    for (const event of goals) {
+      list.append(
+        h('div', { class: 'event goal' }, [
+          h('div', { class: 'min', text: `${event.minute}'` }),
+          h('div', { text: event.text }),
+        ]),
+      );
+    }
+    app.append(list);
+  }
+
+  app.append(
+    h('div', { class: 'controls', style: { justifyContent: 'center' } }, [
+      h('button', { class: 'btn btn-primary', text: '继续', on: { click: () => renderHub('europe') } }),
+    ]),
+  );
+}
+
+function renderEuropeTab(panel: HTMLElement): void {
+  if (!state) return;
+  const europe = state.europe;
+
+  panel.append(h('div', { class: 'card-title', text: '欧战 · 32 队单场淘汰' }));
+
+  if (!europe) {
+    panel.append(h('div', { class: 'muted', text: '本赛季没有欧战资格，联赛前 6 名可以参加。' }));
+    return;
+  }
+
+  const qualified = europe.rounds[0]?.some(
+    (match) => match.homeId === state!.teamId || match.awayId === state!.teamId,
+  );
+  if (!qualified) {
+    panel.append(h('div', { class: 'muted', text: '本赛季没有拿到欧战资格。' }));
+  }
+
+  if (europe.stage >= 5) {
+    panel.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { class: 'muted', text: '欧战冠军' }),
+        h('span', { text: teamName(europe.champion ?? '') }),
+      ]),
+    );
+  } else {
+    panel.append(
+      h('div', {
+        class: 'muted small',
+        text: `当前：${europeRoundName(europe.stage)}${europe.userAlive ? '' : '（你已出局）'}`,
+      }),
+    );
+  }
+
+  for (let stage = 0; stage < Math.min(europe.rounds.length, 5); stage++) {
+    const match = europe.rounds[stage].find(
+      (item) => item.homeId === state!.teamId || item.awayId === state!.teamId,
+    );
+    if (!match) continue;
+    const text =
+      match.homeGoals !== undefined
+        ? `${teamName(match.homeId)} ${match.homeGoals} - ${match.awayGoals} ${teamName(match.awayId)}`
+        : `${teamName(match.homeId)} vs ${teamName(match.awayId)}（未赛）`;
+    panel.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { class: 'muted', text: europeRoundName(stage) }),
+        h('span', { text }),
+      ]),
+    );
+  }
+
+  if (state.pendingEurope) {
+    panel.append(
+      h('div', { class: 'controls' }, [
+        h('button', {
+          class: 'btn btn-primary',
+          text: `进行欧战 · ${europeRoundName(europe.stage)}`,
+          on: { click: () => playEuropeMatch() },
+        }),
+      ]),
+    );
+  } else if (europe.stage < 5 && europe.userAlive) {
+    panel.append(
+      h('div', {
+        class: 'muted small',
+        text: `下一轮在联赛第 ${EUROPE_CHECKPOINTS[europe.stage]} 轮之后。`,
+      }),
+    );
+  }
+
+  // 上赛季五大联赛冠军
+  const champions = LEAGUES.map((league) => {
+    const order = state!.worldTables[league.id];
+    return order?.[0] ? `${league.short}：${teamName(order[0])}` : null;
+  }).filter(Boolean);
+  if (champions.length > 0) {
+    panel.append(h('div', { class: 'card-title', text: '上赛季五大联赛冠军' }));
+    panel.append(h('div', { class: 'muted small', text: champions.join(' · ') }));
+  }
+}
+
+
 
 function userStreak(): { type: 'win' | 'draw' | 'loss' | null; count: number } {
   if (!state) return { type: null, count: 0 };
@@ -1005,7 +1223,8 @@ function renderHub(
     | 'tactics'
     | 'training'
     | 'transfers'
-    | 'scorers',
+    | 'scorers'
+    | 'europe',
 ): void {
   clear();
   if (!state) {
@@ -1126,6 +1345,7 @@ function renderHub(
     { key: 'table', label: '积分榜' },
     { key: 'mission', label: '任务' },
     { key: 'cup', label: '杯赛' },
+    { key: 'europe', label: '欧战' },
     { key: 'schedule', label: '日程' },
     { key: 'fixtures', label: '赛程' },
     { key: 'squad', label: '阵容' },
@@ -1173,6 +1393,7 @@ function renderHub(
   if (tab === 'table') renderTableTab(panel, table);
   else if (tab === 'mission') renderMissionTab(panel, team);
   else if (tab === 'cup') renderCupTab(panel);
+  else if (tab === 'europe') renderEuropeTab(panel);
   else if (tab === 'schedule') renderScheduleTab(panel);
   else if (tab === 'fixtures') renderFixturesTab(panel);
   else if (tab === 'squad') renderSquadTab(panel, team);
@@ -3764,6 +3985,7 @@ function commitRound(detail: DetailedMatch): void {
   if (state.round === 3 || state.round === 18) state.negotiations = {};
   maybeTriggerEvent();
   advanceCup(false);
+  advanceEurope(false);
   runAiTransfers();
   rebuildWorld();
   persist();
@@ -4007,6 +4229,7 @@ function fastForward(rounds: number): void {
     runAiTransfers();
   }
   advanceCup(true);
+  advanceEurope(true);
   persist();
 }
 
@@ -4169,6 +4392,40 @@ function renderSeasonEnd(table: TableRow[]): void {
             }
             state.freeAgents = state.freeAgents.slice(-40);
 
+            // 上赛季五大联赛最终排名 + 新赛季欧战资格（各联赛前 6）
+            const worldTables: Record<string, string[]> = {};
+            for (const league of LEAGUES) {
+              let ordered: string[];
+              if (league.id === state.leagueId) {
+                ordered = table.map((row) => row.teamId);
+              } else {
+                const entries = (TEAMS_BY_LEAGUE[league.id] ?? []).map((entry) => ({
+                  team: entry,
+                  players: squadById.get(entry.id) ?? [],
+                }));
+                const simulated = simulateSeason(
+                  entries,
+                  1,
+                  state.seed + state.season * 31 + league.id.length,
+                );
+                ordered = sortTable(simulated.table).map((row) => row.teamId);
+              }
+              worldTables[league.id] = ordered;
+            }
+            state.worldTables = worldTables;
+            state.europe = createEurope(
+              state.seed + state.season,
+              europeParticipants(
+                LEAGUES.map((league) => ({
+                  leagueId: league.id,
+                  teamIds: worldTables[league.id] ?? [],
+                })),
+                ALL_TEAMS,
+              ),
+              state.teamId,
+            );
+            state.pendingEurope = false;
+
             state.season += 1;
             state.round = 0;
             state.seed = Math.floor(Math.random() * 1_000_000_000);
@@ -4258,6 +4515,7 @@ if (scenarioParam) {
     tab === 'table' ||
     tab === 'mission' ||
     tab === 'cup' ||
+    tab === 'europe' ||
     tab === 'schedule' ||
     tab === 'tactics' ||
     tab === 'lineup' ||
@@ -4287,6 +4545,10 @@ if (scenarioParam) {
     if (params.get('cupdebug') === '1' && state?.cup) {
       state.round = CUP_CHECKPOINTS[state.cup.stage];
       advanceCup(false);
+    }
+    if (params.get('europedebug') === '1' && state?.europe) {
+      state.round = EUROPE_CHECKPOINTS[state.europe.stage];
+      advanceEurope(false);
     }
   }
 
@@ -4328,7 +4590,9 @@ if (scenarioParam) {
       }),
     );
   } else if (roundsParam) {
-    if (params.get('playcup') === '1' && state?.pendingCup) {
+    if (params.get('playeurope') === '1' && state?.pendingEurope) {
+      playEuropeMatch();
+    } else if (params.get('playcup') === '1' && state?.pendingCup) {
       playCupMatch();
     } else {
       renderHub(initialTab);

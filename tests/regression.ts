@@ -10,6 +10,7 @@ import { simulateSeason } from '../src/engine/season.ts';
 import { seededRandom } from '../src/domain/rng.ts';
 import { aiTactics, styleOf } from '../src/domain/club.ts';
 import { ROGUE_CARDS, aggregateBoosts, draftCards, opponentFor, runScore } from '../src/domain/rogue.ts';
+import { EUROPE_CHECKPOINTS, createEurope, simulateEuropeStage, userEuropeMatch } from '../src/domain/europe.ts';
 
 let passed = 0;
 
@@ -51,6 +52,29 @@ check('Roguelike：卡牌有代价、Boss 是最强队', () => {
     .sort((a, b) => b.strength - a.strength)[0];
   assert.equal(boss.teamId, strongest.id);
   assert.ok(runScore(3, 1, 10, 50) > runScore(1, 0, 3, 10));
+});
+
+check('欧战：32 队打完 5 轮产生冠军', () => {
+  const ids = [
+    ...TEAMS_BY_LEAGUE.laliga.map((team) => team.id),
+    ...TEAMS_BY_LEAGUE.pl.slice(0, 12).map((team) => team.id),
+  ];
+  const europe = createEurope(42, ids, 'real-madrid');
+  assert.equal(europe.rounds[0].length, 16);
+  assert.equal(EUROPE_CHECKPOINTS.length, 5);
+
+  const rand = seededRandom('europe-test');
+  for (let stage = 0; stage < 5; stage++) {
+    simulateEuropeStage(
+      europe,
+      () => ({ homeGoals: rand() < 0.5 ? 1 : 0, awayGoals: rand() < 0.5 ? 1 : 0 }),
+      rand,
+      'real-madrid',
+    );
+  }
+  assert.equal(europe.stage, 5);
+  assert.ok(europe.champion, '没有产生冠军');
+  assert.equal(userEuropeMatch(europe, 'real-madrid'), undefined);
 });
 
 check('2026-27 联赛结构与升降级', () => {

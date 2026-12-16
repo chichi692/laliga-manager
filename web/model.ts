@@ -3,6 +3,7 @@ import type { TrainingFocus } from '../src/engine/training.ts';
 import type { NegotiationState } from '../src/domain/negotiation.ts';
 import type { Mission } from '../src/domain/missions.ts';
 import type { CupState } from '../src/domain/cup.ts';
+import type { EuropeState } from '../src/domain/europe.ts';
 import type { ClubEvent, SponsorClause } from '../src/domain/events.ts';
 
 /** 比赛日采用的分析师方案 */
@@ -55,6 +56,12 @@ export interface SaveState {
   missions: Mission[];
   /** 国内杯赛 */
   cup: CupState | null;
+  /** 欧战 */
+  europe: EuropeState | null;
+  /** 是否有一场欧战在等玩家 */
+  pendingEurope: boolean;
+  /** 上赛季五大联赛最终排名（队 id 顺序） */
+  worldTables: Record<string, string[]>;
   /** 是否有一场杯赛在等玩家 */
   pendingCup: boolean;
   training: TrainingFocus;
