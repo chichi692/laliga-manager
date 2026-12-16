@@ -198,7 +198,24 @@ export function renderMatchResult(
       statRow('xG', s.xg[0].toFixed(2), s.xg[1].toFixed(2)),
       statRow('角球', s.corners[0], s.corners[1]),
       statRow('扑救', s.saves[0], s.saves[1]),
-      h('div', { style: { display: 'flex', justifyContent: 'center', marginTop: '16px' } }, [
+      h('div', { style: { display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '16px' } }, [
+        h('button', {
+          class: 'btn',
+          text: '导出比赛数据',
+          on: {
+            click: () => {
+              const blob = new Blob([JSON.stringify(detail, null, 2)], {
+                type: 'application/json',
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = `match-${detail.homeId}-${detail.awayId}.json`;
+              link.click();
+              URL.revokeObjectURL(url);
+            },
+          },
+        }),
         h('button', {
           class: 'btn btn-primary',
           text: '回到俱乐部',

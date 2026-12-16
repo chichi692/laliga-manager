@@ -349,6 +349,20 @@ function matchPlayers(teamId: string): Player[] {
   });
 }
 
+/** 记录伤病历史：最近 50 条 */
+function recordInjury(playerId: string, type: string, weeks: number): void {
+  if (!state) return;
+  state.injuryHistory.unshift({
+    playerId,
+    name: playerById.get(playerId)?.name ?? playerId,
+    type,
+    weeks,
+    season: state.season,
+    round: state.round,
+  });
+  state.injuryHistory = state.injuryHistory.slice(0, 50);
+}
+
 /** 一轮结束后的伤停、士气与红黄牌结算。 */
 function processRoundAftermath(detail: DetailedMatch): void {
   if (!state) return;
@@ -393,6 +407,7 @@ function processRoundAftermath(detail: DetailedMatch): void {
       const weeks = 1 + Math.floor(rand() * 3);
       state.injuries[event.playerId] = Math.max(state.injuries[event.playerId] ?? 0, weeks);
       state.injuryTypes[event.playerId] = rand() < 0.5 ? 'muscle' : 'knock';
+      recordInjury(event.playerId, state.injuryTypes[event.playerId], weeks);
     } else if (event.type === 'red') {
       state.suspensions[event.playerId] = Math.max(state.suspensions[event.playerId] ?? 0, 1);
     }
@@ -444,6 +459,7 @@ function processRoundAftermath(detail: DetailedMatch): void {
     const weeks = type.min + Math.floor(rand() * (type.max - type.min + 1));
     state.injuries[id] = Math.max(state.injuries[id] ?? 0, weeks);
     state.injuryTypes[id] = type.id;
+    recordInjury(id, type.id, weeks);
     injuredNow.push(`${player.name}（${type.label}，${weeks} 周）`);
   }
 
@@ -471,6 +487,7 @@ function internationalBreakIfDue(): void {
     if (rand() < 0.18) {
       state.injuries[player.id] = Math.max(state.injuries[player.id] ?? 0, 1);
       state.injuryTypes[player.id] = 'knock';
+      recordInjury(player.id, 'knock', 1);
     }
   }
   state.morale = Math.min(100, state.morale + 1);
@@ -541,7 +558,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 30) return null;
+    if (parsed.version < 1 || parsed.version > 31) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -616,10 +633,11 @@ function loadSave(): SaveState | null {
     }
     if (!parsed.achievements) parsed.achievements = {};
     if (!parsed.seasonGoals) parsed.seasonGoals = {};
+    if (!parsed.injuryHistory) parsed.injuryHistory = [];
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 30;
+    parsed.version = 31;
     return parsed;
   } catch {
     return null;
@@ -1293,6 +1311,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     records: { biggestWin: null, longestStreak: 0, topScorer: null },
     achievements: {},
     seasonGoals: {},
+    injuryHistory: [],
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -3800,6 +3819,22 @@ function renderHistoryTab(panel: HTMLElement): void {
         h('span', { class: 'muted', text: `第 ${entry.season} 赛季` }),
         h('span', {
           text: `第 ${entry.position} 名 · ${entry.points} 分 · 冠军 ${entry.champion}`,
+        }),
+      ]),
+    );
+  }
+
+  panel.append(h('div', { class: 'card-title', text: '伤病记录' }));
+  if (state.injuryHistory.length === 0) {
+    panel.append(h('div', { class: 'muted small', text: '还没有伤病记录。' }));
+  }
+  for (const injury of state.injuryHistory.slice(0, 12)) {
+    panel.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { text: injury.name }),
+        h('span', {
+          class: 'muted small',
+          text: `${injuryLabel(injury.type)} · ${injury.weeks} 周 · 第 ${injury.season} 赛季第 ${injury.round + 1} 轮`,
         }),
       ]),
     );

@@ -170,6 +170,15 @@ export interface SaveState {
   achievements: Record<string, number>;
   /** 本赛季球员进球数 */
   seasonGoals: Record<string, number>;
+  /** 伤病历史（最近 50 条） */
+  injuryHistory: {
+    playerId: string;
+    name: string;
+    type: string;
+    weeks: number;
+    season: number;
+    round: number;
+  }[];
 }
 
 /** 情报分析师：等级越高，报告越准，周薪也越贵 */
