@@ -179,6 +179,8 @@ export interface SaveState {
     season: number;
     round: number;
   }[];
+  /** 设施等级：训练场 / 医疗中心 */
+  facilities: { training: number; medical: number };
 }
 
 /** 情报分析师：等级越高，报告越准，周薪也越贵 */

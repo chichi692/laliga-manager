@@ -442,7 +442,11 @@ function processRoundAftermath(detail: DetailedMatch): void {
     const loadRisk = load >= 4 ? 0.02 : load >= 3 ? 0.012 : load >= 2 ? 0.006 : 0;
     const shortWeek = gap <= 4 ? 0.008 : 0;
     const ageRisk = player.age >= 33 ? 0.016 : player.age >= 31 ? 0.008 : player.age <= 20 ? -0.004 : 0;
-    const risk = Math.max(0.003, Math.min(0.16, 0.006 + fatigue + loadRisk + shortWeek + ageRisk));
+    const risk = Math.max(
+      0.003,
+      Math.min(0.16, 0.006 + fatigue + loadRisk + shortWeek + ageRisk) -
+        (state.facilities.medical - 1) * 0.0015,
+    );
 
     if (rand() >= risk) continue;
 
@@ -517,7 +521,11 @@ function applyWeeklyCycle(starterIds: string[]): void {
       } else if (day === 'training') {
         condition = recoverCondition(player, condition - focus.condition, 0.05);
       } else {
-        condition = recoverCondition(player, condition, 0.18);
+        condition = recoverCondition(
+          player,
+          condition,
+          0.18 + (state.facilities.medical - 1) * 0.03,
+        );
       }
     }
     state.condition[player.id] = clampCondition(condition);
@@ -532,7 +540,7 @@ function applyWeeklyCycle(starterIds: string[]): void {
 
     // 年轻球员额外成长：上限由潜力决定
     const potential = player.age <= 23 ? potentialFor(player) : 0;
-    if (potential && player.overall < potential && rand() < 0.45) {
+    if (potential && player.overall < potential && rand() < 0.45 + (state.facilities.training - 1) * 0.05) {
       attributes = { ...attributes };
       for (let i = 0; i < 2; i++) {
         const key = ATTRIBUTE_KEYS[Math.floor(rand() * ATTRIBUTE_KEYS.length)];
@@ -558,7 +566,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 31) return null;
+    if (parsed.version < 1 || parsed.version > 32) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -634,10 +642,11 @@ function loadSave(): SaveState | null {
     if (!parsed.achievements) parsed.achievements = {};
     if (!parsed.seasonGoals) parsed.seasonGoals = {};
     if (!parsed.injuryHistory) parsed.injuryHistory = [];
+    if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1 };
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 31;
+    parsed.version = 32;
     return parsed;
   } catch {
     return null;
@@ -1312,6 +1321,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     achievements: {},
     seasonGoals: {},
     injuryHistory: [],
+    facilities: { training: 1, medical: 1 },
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -2421,6 +2431,47 @@ function renderTrainingTab(panel: HTMLElement, team: Team): void {
     );
   }
   panel.append(list);
+
+  panel.append(h('div', { class: 'card-title', text: '训练设施' }));
+  const facilityInfo = [
+    { key: 'training' as const, name: '训练场', desc: '年轻球员成长概率每级 +5%' },
+    { key: 'medical' as const, name: '医疗中心', desc: '恢复更快、受伤概率更低' },
+  ];
+  for (const item of facilityInfo) {
+    const level = state.facilities[item.key];
+    const cost = 15 + level * 10;
+    const button = h('button', {
+      class: 'btn btn-sm',
+      text: level >= 5 ? '已满级' : '升级',
+      on: {
+        click: () => {
+          if (!state) return;
+          if (level >= 5) {
+            toast('已经满级');
+            return;
+          }
+          if (state.budget < cost) {
+            toast(`预算不足，需要 ${formatMoney(cost)}`);
+            return;
+          }
+          state.budget = Math.round((state.budget - cost) * 10) / 10;
+          state.facilities[item.key] = level + 1;
+          persist();
+          toast(`${item.name} 升级到 Lv.${level + 1}`);
+          renderHub('training');
+        },
+      },
+    }) as HTMLButtonElement;
+    button.disabled = level >= 5;
+    panel.append(
+      h('div', { class: 'contract-row' }, [
+        h('span', { class: 'contract-name', text: item.name }),
+        h('span', { class: 'muted small', text: `Lv.${level} · ${item.desc}` }),
+        h('span', { class: 'contract-fee', text: level >= 5 ? '已满级' : formatMoney(cost) }),
+        button,
+      ]),
+    );
+  }
 }
 
 /** 转会窗：赛季前 3 轮 + 第 19-21 轮。 */
