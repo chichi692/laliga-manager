@@ -56,10 +56,14 @@ export interface SaveState {
   missions: Mission[];
   /** 国内杯赛 */
   cup: CupState | null;
-  /** 欧战 */
+  /** 欧战（欧冠） */
   europe: EuropeState | null;
+  /** 欧联杯 */
+  europa: EuropeState | null;
   /** 是否有一场欧战在等玩家 */
   pendingEurope: boolean;
+  /** 是否有一场欧联在等玩家 */
+  pendingEuropa: boolean;
   /** 上赛季五大联赛最终排名（队 id 顺序） */
   worldTables: Record<string, string[]>;
   /** 是否有一场杯赛在等玩家 */

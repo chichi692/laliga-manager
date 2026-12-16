@@ -8,7 +8,10 @@ import type { CupMatch } from './cup.ts';
  * 赛事插在联赛第 6、14、22、30、36 轮之后。
  */
 
+export type EuropeComp = 'ucl' | 'uel';
+
 export interface EuropeState {
+  comp: EuropeComp;
   stage: number;
   rounds: CupMatch[][];
   userAlive: boolean;
@@ -22,8 +25,13 @@ export function europeRoundName(stage: number): string {
 }
 
 /** 用给定的 32 支球队创建赛事（顺序随机） */
-export function createEurope(seed: number, participantIds: string[], userId: string): EuropeState {
-  const rand = seededRandom(`europe-draw:${seed}`);
+export function createEurope(
+  seed: number,
+  participantIds: string[],
+  userId: string,
+  comp: EuropeComp = 'ucl',
+): EuropeState {
+  const rand = seededRandom(`europe-draw:${comp}:${seed}`);
   const teams = [...new Set(participantIds)].slice(0, 32);
 
   for (let i = teams.length - 1; i > 0; i--) {
@@ -36,7 +44,12 @@ export function createEurope(seed: number, participantIds: string[], userId: str
     pairs.push({ homeId: teams[i], awayId: teams[i + 1] });
   }
 
-  return { stage: 0, rounds: [pairs], userAlive: pairs.some((m) => m.homeId === userId || m.awayId === userId) };
+  return {
+    comp,
+    stage: 0,
+    rounds: [pairs],
+    userAlive: pairs.some((m) => m.homeId === userId || m.awayId === userId),
+  };
 }
 
 export function userEuropeMatch(state: EuropeState, userId: string): CupMatch | undefined {
@@ -99,17 +112,18 @@ export function simulateEuropeStage(
 export function europeParticipants(
   leagueOrder: { leagueId: string; teamIds: string[] }[],
   allTeams: Team[],
+  exclude: string[] = [],
 ): string[] {
   const picked: string[] = [];
   for (const league of leagueOrder) {
     for (const id of league.teamIds.slice(0, 6)) {
-      if (!picked.includes(id)) picked.push(id);
+      if (!picked.includes(id) && !exclude.includes(id)) picked.push(id);
     }
   }
 
   if (picked.length < 32) {
     const rest = allTeams
-      .filter((team) => !picked.includes(team.id))
+      .filter((team) => !picked.includes(team.id) && !exclude.includes(team.id))
       .sort((a, b) => b.strength - a.strength);
     for (const team of rest) {
       if (picked.length >= 32) break;

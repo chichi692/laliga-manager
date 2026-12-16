@@ -75,6 +75,10 @@ check('欧战：32 队打完 5 轮产生冠军', () => {
   assert.equal(europe.stage, 5);
   assert.ok(europe.champion, '没有产生冠军');
   assert.equal(userEuropeMatch(europe, 'real-madrid'), undefined);
+
+  const uel = createEurope(43, ids, 'real-madrid', 'uel');
+  assert.equal(uel.comp, 'uel');
+  assert.equal(createEurope(44, ids, 'real-madrid').comp, 'ucl');
 });
 
 check('半场训话会叠加攻防系数', () => {
