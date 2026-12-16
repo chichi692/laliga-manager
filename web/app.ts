@@ -2651,7 +2651,7 @@ type OfferOutcome =
   | { status: 'dead'; message: string };
 
 /** 报价核心：校验 → 谈判 → 返回结果（对话框和列表共用）。 */
-function tryOffer(player: Player, offer: number): OfferOutcome {
+function tryOffer(player: Player, offer: number, budgetBasis = offer): OfferOutcome {
   if (!state) return { status: 'error', message: '没有进行中的赛季' };
   const team = teamById.get(state.teamId);
   if (!team) return { status: 'error', message: '找不到你的球队' };
@@ -2668,7 +2668,7 @@ function tryOffer(player: Player, offer: number): OfferOutcome {
 
   const wage = demandedWage(player, interest);
   if (wageBill() + wage > wageBudget()) return { status: 'error', message: '工资空间不足' };
-  if (state.budget < offer) return { status: 'error', message: '转会预算不足' };
+  if (state.budget < budgetBasis) return { status: 'error', message: '转会预算不足' };
 
   const neg = (state.negotiations[player.id] ??= createNegotiation(
     price,
@@ -2905,8 +2905,16 @@ function openNegotiation(player: Player): void {
       renderChat();
       return;
     }
-    const outcome = tryOffer(player, offer);
-    chat!.push({ side: 'you', text: `我出 ${formatMoney(offer)}。` });
+    const own = swapSelect.value ? mySquad().find((item) => item.id === swapSelect.value) : undefined;
+    const swapValue = own ? Math.round(playerValue(own) * 0.8 * 10) / 10 : 0;
+    const totalOffer = Math.round((offer + swapValue) * 10) / 10;
+    const outcome = tryOffer(player, totalOffer, Math.max(0, totalOffer - swapValue));
+    chat!.push({
+      side: 'you',
+      text: own
+        ? `我出 ${formatMoney(offer)} + ${own.name}（折价 ${formatMoney(swapValue)}）。`
+        : `我出 ${formatMoney(offer)}。`,
+    });
 
     if (outcome.status === 'error') {
       chat!.push({ side: 'info', text: outcome.message });
@@ -2915,10 +2923,23 @@ function openNegotiation(player: Player): void {
       renderChat();
       persist();
       const wage = demandedWage(player, transferInterest(player, clubAppeal()));
-      window.setTimeout(() => {
-        overlay.remove();
-        completeSign(player, outcome.price, wage, installmentInput.checked);
-      }, 450);
+      if (own) {
+        const cash = Math.max(0, Math.round((outcome.price - swapValue) * 10) / 10);
+        if (!state || state.budget < cash) {
+          chat!.push({ side: 'info', text: '现金部分不足，先卖人或者降低工资占用。' });
+          renderChat();
+          return;
+        }
+        window.setTimeout(() => {
+          overlay.remove();
+          completeSwap(player, own, cash, wage);
+        }, 450);
+      } else {
+        window.setTimeout(() => {
+          overlay.remove();
+          completeSign(player, outcome.price, wage, installmentInput.checked);
+        }, 450);
+      }
       return;
     } else if (outcome.status === 'counter') {
       chat!.push({ side: 'club', text: `这个价不够。至少要 ${formatMoney(outcome.price)}。` });
@@ -2959,7 +2980,20 @@ function openNegotiation(player: Player): void {
   ]);
   installmentLabel.htmlFor = 'installment-opt';
 
-  footer.append(input, send, acceptBtn, leaveBtn, quick, installmentLabel);
+  const swapSelect = h('select', { class: 'analyst-target' }) as HTMLSelectElement;
+  const noSwap = h('option', { text: '不加入球员交换' }) as HTMLOptionElement;
+  noSwap.value = '';
+  swapSelect.append(noSwap);
+  for (const own of [...mySquad()].sort((a, b) => playerValue(a) - playerValue(b))) {
+    if (own.id === player.id) continue;
+    const option = h('option', {
+      text: `${own.name}（${own.position} ${Math.round(own.overall)} · 折价 ${formatMoney(playerValue(own) * 0.8)}）`,
+    }) as HTMLOptionElement;
+    option.value = own.id;
+    swapSelect.append(option);
+  }
+
+  footer.append(input, send, acceptBtn, leaveBtn, quick, swapSelect, installmentLabel);
 
   renderChat();
   refreshButtons();
@@ -3166,6 +3200,28 @@ function payReleaseClause(player: Player): void {
   }
   completeSign(player, clause, wage);
   toast(`已支付 ${formatMoney(clause)} 解约金签下 ${player.name}`);
+}
+
+/** 球员交换：送出自家球员 + 现金，完成目标球员签约 */
+function completeSwap(target: Player, own: Player, cash: number, wage: number): void {
+  if (!state) return;
+  const seller = teamById.get(target.teamId);
+  if (!seller) return;
+  const index = state.transfersIn.findIndex((item) => item.id === own.id);
+  if (index >= 0) state.transfersIn.splice(index, 1);
+  else state.transfersOut.push(own.id);
+  (state.worldAdditions[seller.id] ??= []).push({ ...own, teamId: seller.id });
+  state.transferLog.unshift({
+    season: state.season,
+    round: state.round,
+    incoming: false,
+    player: own.name,
+    club: seller.short,
+    fee: 0,
+  });
+  if (state.lineup) state.lineup = null;
+  rebuildWorld();
+  completeSign(target, Math.max(0, Math.round(cash * 10) / 10), wage);
 }
 
 function renderTransfersTab(panel: HTMLElement): void {
@@ -5510,6 +5566,25 @@ function applyTacticsParams(): void {
         transferInterest(player, clubAppeal()) !== 'refuse',
     );
     if (target) payReleaseClause(target);
+  }
+
+  if (params.get('swap') === '1' && state) {
+    const target = marketList().find(
+      (player) =>
+        player.overall <= 82 &&
+        !askingFor(player).blocked &&
+        transferInterest(player, clubAppeal()) !== 'refuse',
+    );
+    const own = [...mySquad()].sort((a, b) => playerValue(a) - playerValue(b))[0];
+    if (target && own) {
+      const swapValue = Math.round(playerValue(own) * 0.8 * 10) / 10;
+      const cash = Math.max(
+        0,
+        Math.round((askingFor(target).price - swapValue) * 10) / 10,
+      );
+      const wage = demandedWage(target, transferInterest(target, clubAppeal()));
+      completeSwap(target, own, cash, wage);
+    }
   }
 
   if (params.get('sacked') === '1' && state) {
