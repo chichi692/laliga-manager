@@ -480,7 +480,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 28) return null;
+    if (parsed.version < 1 || parsed.version > 29) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -546,10 +546,16 @@ function loadSave(): SaveState | null {
     if (!parsed.finances.sponsor) parsed.finances.sponsor = 0;
     if (parsed.sponsor === undefined) parsed.sponsor = null;
     if (parsed.sacked === undefined) parsed.sacked = false;
+    if (!parsed.history) parsed.history = [];
+    if (!parsed.records) {
+      parsed.records = { biggestWin: null, longestStreak: 0, topScorer: null };
+    }
+    if (!parsed.achievements) parsed.achievements = {};
+    if (!parsed.seasonGoals) parsed.seasonGoals = {};
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 28;
+    parsed.version = 29;
     return parsed;
   } catch {
     return null;
@@ -1229,6 +1235,10 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     finances: { gate: 0, prize: 0, sponsor: 0 },
     sponsor: null,
     sacked: false,
+    history: [],
+    records: { biggestWin: null, longestStreak: 0, topScorer: null },
+    achievements: {},
+    seasonGoals: {},
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -1847,7 +1857,8 @@ function renderHub(
     | 'training'
     | 'transfers'
     | 'scorers'
-    | 'europe',
+    | 'europe'
+    | 'history',
 ): void {
   clear();
   if (!state) {
@@ -2015,6 +2026,7 @@ function renderHub(
     { key: 'training', label: '训练' },
     { key: 'transfers', label: '转会' },
     { key: 'scorers', label: '射手榜' },
+    { key: 'history', label: '队史' },
   ];
   const tabBar = h('div', { class: 'tabs' });
   for (const item of tabs) {
@@ -2062,6 +2074,7 @@ function renderHub(
   else if (tab === 'tactics') renderTacticsTab(panel, team);
   else if (tab === 'training') renderTrainingTab(panel, team);
   else if (tab === 'transfers') renderTransfersTab(panel);
+  else if (tab === 'history') renderHistoryTab(panel);
   else renderScorersTab(panel);
 }
 
@@ -2912,6 +2925,7 @@ function promoteYouth(player: Player): void {
     club: '青训营',
     fee: 0,
   });
+  unlockAchievement('youth');
   rebuildWorld();
   persist();
   toast(`提拔 ${player.name} 进入一线队`);
@@ -3700,6 +3714,67 @@ function renderMissionTab(panel: HTMLElement, team: Team): void {
     ]),
   );
   panel.append(finance);
+}
+
+function renderHistoryTab(panel: HTMLElement): void {
+  if (!state) return;
+
+  panel.append(h('div', { class: 'card-title', text: '成就' }));
+  const grid = h('div', { class: 'achievement-grid' });
+  for (const achievement of ACHIEVEMENTS) {
+    const season = state.achievements[achievement.id];
+    grid.append(
+      h('div', { class: `achievement${season ? ' unlocked' : ''}` }, [
+        h('div', { class: 'achievement-name', text: achievement.name }),
+        h('div', { class: 'muted small', text: achievement.desc }),
+        h('div', {
+          class: 'achievement-state',
+          text: season ? `第 ${season} 赛季解锁` : '未解锁',
+        }),
+      ]),
+    );
+  }
+  panel.append(grid);
+
+  panel.append(h('div', { class: 'card-title', text: '队史纪录' }));
+  const records = state.records;
+  panel.append(
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '最大比分' }),
+      h('span', {
+        text: records.biggestWin
+          ? `${records.biggestWin.text}（第 ${records.biggestWin.season} 赛季）`
+          : '—',
+      }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '最长连胜' }),
+      h('span', { text: records.longestStreak > 0 ? `${records.longestStreak} 场` : '—' }),
+    ]),
+    h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '单赛季最佳射手' }),
+      h('span', {
+        text: records.topScorer
+          ? `${records.topScorer.name} · ${records.topScorer.goals} 球（第 ${records.topScorer.season} 赛季）`
+          : '—',
+      }),
+    ]),
+  );
+
+  panel.append(h('div', { class: 'card-title', text: '历届赛季' }));
+  if (state.history.length === 0) {
+    panel.append(h('div', { class: 'muted small', text: '还没有完成一个完整赛季。' }));
+  }
+  for (const entry of [...state.history].reverse()) {
+    panel.append(
+      h('div', { class: 'board-row' }, [
+        h('span', { class: 'muted', text: `第 ${entry.season} 赛季` }),
+        h('span', {
+          text: `第 ${entry.position} 名 · ${entry.points} 分 · 冠军 ${entry.champion}`,
+        }),
+      ]),
+    );
+  }
 }
 
 function renderScheduleTab(panel: HTMLElement): void {
@@ -4952,6 +5027,26 @@ function sponsorBonus(position: number, goals: number): number {
   return 0;
 }
 
+/** 成就定义 */
+const ACHIEVEMENTS = [
+  { id: 'first-win', name: '首战告捷', desc: '赢下第一场联赛' },
+  { id: 'streak-3', name: '三连胜', desc: '联赛三连胜' },
+  { id: 'streak-5', name: '五连胜', desc: '联赛五连胜' },
+  { id: 'goals-50', name: '火力全开', desc: '单赛季联赛进球 50+' },
+  { id: 'clean-5', name: '铜墙铁壁', desc: '单赛季 5 场零封' },
+  { id: 'europe', name: '欧战入场券', desc: '获得欧战资格' },
+  { id: 'champion', name: '联赛冠军', desc: '夺得联赛冠军' },
+  { id: 'youth', name: '青训出品', desc: '提拔一名青训球员' },
+];
+
+function unlockAchievement(id: string): void {
+  if (!state || state.achievements[id]) return;
+  const meta = ACHIEVEMENTS.find((item) => item.id === id);
+  if (!meta) return;
+  state.achievements[id] = state.season;
+  toast(`成就解锁：${meta.name}`);
+}
+
 /** 主场门票收入（百万欧元）：容量按球队强度估算，上座率跟球迷支持度走 */
 function gateIncome(team: Team): number {
   const capacity = 18000 + team.strength * 450;
@@ -5020,6 +5115,47 @@ function commitRound(detail: DetailedMatch): void {
   applyWeeklyCycle(starters);
 
   state.results.push(...results);
+
+  // 进球记到球员；更新队史纪录与成就
+  const opponentId = detail.homeId === state.teamId ? detail.awayId : detail.homeId;
+  for (const event of detail.events) {
+    if (event.type === 'goal' && event.teamId === state.teamId && event.playerId) {
+      state.seasonGoals[event.playerId] = (state.seasonGoals[event.playerId] ?? 0) + 1;
+    }
+  }
+  const userGoalsNow = detail.homeId === state.teamId ? detail.homeGoals : detail.awayGoals;
+  const concededNow = detail.homeId === state.teamId ? detail.awayGoals : detail.homeGoals;
+  const margin = userGoalsNow - concededNow;
+  if (margin > 0 && (!state.records.biggestWin || margin > state.records.biggestWin.margin)) {
+    state.records.biggestWin = {
+      margin,
+      text: `${teamName(state.teamId)} ${userGoalsNow}-${concededNow} ${teamName(opponentId)}`,
+      season: state.season,
+    };
+  }
+  const currentStreak = userStreak();
+  if (currentStreak.type === 'win' && currentStreak.count > state.records.longestStreak) {
+    state.records.longestStreak = currentStreak.count;
+  }
+
+  const goalsTotal = Object.values(state.seasonGoals).reduce((sum, value) => sum + value, 0);
+  const cleanSheets = state.results.filter((match) => {
+    if (match.homeId !== state.teamId && match.awayId !== state.teamId) return false;
+    const conceded = match.homeId === state.teamId ? match.awayGoals : match.homeGoals;
+    return conceded === 0;
+  }).length;
+  if (state.results.some((match) => {
+    if (match.homeId !== state.teamId && match.awayId !== state.teamId) return false;
+    const scored = match.homeId === state.teamId ? match.homeGoals : match.awayGoals;
+    const conceded = match.homeId === state.teamId ? match.awayGoals : match.homeGoals;
+    return scored > conceded;
+  })) {
+    unlockAchievement('first-win');
+  }
+  if (currentStreak.type === 'win' && currentStreak.count >= 3) unlockAchievement('streak-3');
+  if (currentStreak.type === 'win' && currentStreak.count >= 5) unlockAchievement('streak-5');
+  if (goalsTotal >= 50) unlockAchievement('goals-50');
+  if (cleanSheets >= 5) unlockAchievement('clean-5');
 
   // 主场门票收入
   if (detail.homeId === state.teamId) {
@@ -5610,6 +5746,30 @@ function renderSeasonEnd(table: TableRow[]): void {
             );
             state.sacked = false;
 
+            // 队史记录与成就
+            state.history.push({
+              season: state.season,
+              position: finalPosition,
+              points: table[finalPosition - 1]?.points ?? 0,
+              champion: teamName(table[0].teamId),
+            });
+            if (finalPosition === 1) unlockAchievement('champion');
+            const topEntry = Object.entries(state.seasonGoals).sort((a, b) => b[1] - a[1])[0];
+            if (topEntry && topEntry[1] > (state.records.topScorer?.goals ?? 0)) {
+              state.records.topScorer = {
+                name: playerById.get(topEntry[0])?.name ?? '未知',
+                goals: topEntry[1],
+                season: state.season,
+              };
+            }
+            const inEurope = [state.europe, state.europa, state.conference].some((comp) =>
+              comp?.rounds[0]?.some(
+                (match) => match.homeId === state!.teamId || match.awayId === state!.teamId,
+              ),
+            );
+            if (inEurope) unlockAchievement('europe');
+            state.seasonGoals = {};
+
             state.season += 1;
             state.round = 0;
             state.seed = Math.floor(Math.random() * 1_000_000_000);
@@ -5700,6 +5860,7 @@ if (scenarioParam) {
     tab === 'mission' ||
     tab === 'cup' ||
     tab === 'europe' ||
+    tab === 'history' ||
     tab === 'schedule' ||
     tab === 'tactics' ||
     tab === 'lineup' ||

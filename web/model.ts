@@ -151,6 +151,18 @@ export interface SaveState {
   sponsor: SponsorContract | null;
   /** 是否已被中途解雇 */
   sacked: boolean;
+  /** 历届赛季记录 */
+  history: { season: number; position: number; points: number; champion: string }[];
+  /** 队史纪录 */
+  records: {
+    biggestWin: { margin: number; text: string; season: number } | null;
+    longestStreak: number;
+    topScorer: { name: string; goals: number; season: number } | null;
+  };
+  /** 已解锁成就：id → 赛季 */
+  achievements: Record<string, number>;
+  /** 本赛季球员进球数 */
+  seasonGoals: Record<string, number>;
 }
 
 /** 情报分析师：等级越高，报告越准，周薪也越贵 */

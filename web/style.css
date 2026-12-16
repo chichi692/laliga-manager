@@ -2066,3 +2066,41 @@ body {
 .event.injury .min {
   color: #fbbf24;
 }
+
+/* ---------- 成就与队史 ---------- */
+
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.achievement {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+  opacity: 0.55;
+}
+
+.achievement.unlocked {
+  opacity: 1;
+  border-color: rgba(45, 216, 116, 0.4);
+  background: rgba(45, 216, 116, 0.06);
+}
+
+.achievement-name {
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+
+.achievement-state {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.achievement.unlocked .achievement-state {
+  color: #86efac;
+}
