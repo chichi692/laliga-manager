@@ -563,6 +563,7 @@ web/
   scenarios.ts       情景挑战模式
   contracts.ts       合同续约与自由球员
   league-views.ts    积分榜 / 赛程 / 日程 / 射手榜视图
+  match-result.ts    赛后结果页（评分 / 发布会 / 回放）
   pitch.ts           Canvas 战术板
   style.css          样式
   scene.html         战术板单独调试页

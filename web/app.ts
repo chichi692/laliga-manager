@@ -89,6 +89,7 @@ import {
   renderScorersTab,
   renderTableTab,
 } from './league-views.ts';
+import { renderMatchResult } from './match-result.ts';
 import { badge, h, toast } from './dom.ts';
 import { ANALYSTS } from './model.ts';
 import type { MatchPlan, SaveState, ScoutMission } from './model.ts';
@@ -4314,184 +4315,39 @@ function renderMatch(engine: MatchState, homeTeam: Team, awayTeam: Team): void {
   }
 
   /** 赛后评分：进球/助攻/零封/胜负 + 一点随机，评出全场最佳 */
-function computeMatchRatings(
-  detail: DetailedMatch,
-): { player: Player; rating: number; motm: boolean }[] {
-  if (!state) return [];
-  const userIsHome = detail.homeId === state.teamId;
-  const starters = userIsHome ? detail.lineups.home : detail.lineups.away;
-  const userGoals = userIsHome ? detail.homeGoals : detail.awayGoals;
-  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
-  const squad = squadById.get(state.teamId) ?? [];
-
-  const goals = new Map<string, number>();
-  const assists = new Map<string, number>();
-  for (const event of detail.events) {
-    if (event.type !== 'goal' || event.teamId !== state.teamId) continue;
-    if (event.playerId) goals.set(event.playerId, (goals.get(event.playerId) ?? 0) + 1);
-    if (event.assistId) assists.set(event.assistId, (assists.get(event.assistId) ?? 0) + 1);
-  }
-
-  const result = userGoals > conceded ? 1 : userGoals === conceded ? 0 : -1;
-  const rows: { player: Player; rating: number; motm: boolean }[] = [];
-
-  for (const id of starters) {
-    const player = squad.find((item) => item.id === id) ?? playerById.get(id);
-    if (!player) continue;
-    const rand = seededRandom(`rating:${state.seed}:${state.season}:${state.round}:${id}`);
-    let rating = 6.4 + (rand() * 0.6 - 0.3);
-    rating += (goals.get(id) ?? 0) * 0.9 + (assists.get(id) ?? 0) * 0.5;
-    rating += result * 0.4;
-    const defensive = player.position === 'GK' || ['CB', 'LB', 'RB', 'DM'].includes(player.position);
-    if (defensive) rating += conceded === 0 ? 0.5 : -conceded * 0.12;
-    rows.push({
-      player,
-      rating: Math.max(4, Math.min(10, Math.round(rating * 10) / 10)),
-      motm: false,
-    });
-  }
-
-  if (rows.length > 0) {
-    const best = rows.reduce((a, b) => (b.rating > a.rating ? b : a));
-    best.motm = true;
-    state.lastRatings = Object.fromEntries(rows.map((row) => [row.player.id, row.rating]));
-    state.lastMotm = best.player.id;
-    persist();
-  }
-  return rows;
-}
-
-/** 赛后新闻发布会：一次三选一，影响士气与球迷 */
-function renderPressConference(panel: HTMLElement, detail: DetailedMatch): void {
-  if (!state) return;
-  const userIsHome = detail.homeId === state.teamId;
-  const scored = userIsHome ? detail.homeGoals : detail.awayGoals;
-  const conceded = userIsHome ? detail.awayGoals : detail.homeGoals;
-  const outcome = scored > conceded ? 'win' : scored === conceded ? 'draw' : 'loss';
-  const motm = state.lastMotm ? playerById.get(state.lastMotm)?.name : undefined;
-
-  interface Talk {
-    question: string;
-    options: { label: string; morale: number; fans: number; reply: string }[];
-  }
-
-  const byOutcome: Record<string, Talk> = {
-    win: {
-      question: motm ? `这场胜利，你怎么评价${motm}的表现？` : '这场胜利的关键是什么？',
-      options: [
-        { label: '把功劳给球员', morale: 4, fans: 1, reply: '球员执行得很好，胜利属于更衣室。' },
-        { label: '强调战术准备', morale: 1, fans: 3, reply: '我们赛前把对手研究透了，计划奏效。' },
-        { label: '提醒别得意', morale: -1, fans: 1, reply: '一场球而已，下一场才是关键。' },
-      ],
-    },
-    draw: {
-      question: '只拿一分，问题出在哪？',
-      options: [
-        { label: '球员太疲劳', morale: 2, fans: -1, reply: '连续作战，体能确实到了极限。' },
-        { label: '运气不在我们这边', morale: -1, fans: 2, reply: '机会都创造出来了，只是没进。' },
-        { label: '责任在我', morale: 3, fans: 0, reply: '调整太慢，这是我的问题。' },
-      ],
-    },
-    loss: {
-      question: '输球之后，你想对球迷说什么？',
-      options: [
-        { label: '保护球员', morale: 3, fans: -2, reply: '球员已经拼尽全力，责任不在他们。' },
-        { label: '公开批评表现', morale: -4, fans: 3, reply: '这种表现配不上这身球衣。' },
-        { label: '向球迷道歉', morale: -1, fans: 4, reply: '对不起远道而来的球迷，我们会改。' },
-      ],
-    },
-  };
-
-  const talk = byOutcome[outcome];
-  const card = h('div', { class: 'card', style: { marginTop: '12px' } }, [
-    h('div', { class: 'card-title', text: '赛后新闻发布会' }),
-  ]);
-  const body = h('div', { class: 'muted', text: talk.question });
-  card.append(body);
-
-  for (const option of talk.options) {
-    card.append(
-      h('button', {
-        class: 'btn decision-btn',
-        text: `${option.label}　（士气 ${option.morale >= 0 ? '+' : ''}${option.morale} · 球迷 ${option.fans >= 0 ? '+' : ''}${option.fans}）`,
-        on: {
-          click: () => {
-            if (!state) return;
-            state.morale = Math.max(0, Math.min(100, state.morale + option.morale));
-            state.fans = Math.max(0, Math.min(100, state.fans + option.fans));
-            persist();
-            body.textContent = `你：${option.reply}`;
-            card.replaceChildren(
-              h('div', { class: 'card-title', text: '赛后新闻发布会' }),
-              h('div', { class: 'muted', text: `你：${option.reply}` }),
-              h('div', { class: 'muted small', text: '发布会结束，球队已返回训练基地。' }),
-            );
-          },
-        },
-      }),
-    );
-  }
-  panel.append(card);
-}
-
-function renderResult(detail: DetailedMatch): void {
+  function renderResult(detail: DetailedMatch): void {
     status.textContent = '比赛结束';
     pauseBtn.classList.add('hidden');
     adjustBtn.classList.add('hidden');
     skipBtn.classList.add('hidden');
 
-    const s = detail.stats;
-    app.append(
-      h('div', { class: 'card', style: { marginTop: '14px' } }, [
-        h('div', { class: 'card-title', text: '技术统计' }),
-        h('div', {
-          class: 'muted small',
-          text: `天气 ${WEATHER_LABELS[conditionsFor(detail.homeId, detail.awayId).weather]} · 裁判 ${
-            REFEREE_LABELS[conditionsFor(detail.homeId, detail.awayId).referee]
-          }`,
-        }),
-        statRow('控球率', `${s.possession[0]}%`, `${s.possession[1]}%`),
-        statRow('射门', s.shots[0], s.shots[1]),
-        statRow('射正', s.onTarget[0], s.onTarget[1]),
-        statRow('xG', s.xg[0].toFixed(2), s.xg[1].toFixed(2)),
-        statRow('角球', s.corners[0], s.corners[1]),
-        statRow('扑救', s.saves[0], s.saves[1]),
-        h('div', { style: { display: 'flex', justifyContent: 'center', marginTop: '16px' } }, [
-          h('button', {
-            class: 'btn btn-primary',
-            text: '回到俱乐部',
-            on: { click: () => commitRound(detail) },
-          }),
-        ]),
-      ]),
-    );
-    const ratings = computeMatchRatings(detail);
-    if (ratings.length > 0) {
-      const ratingCard = h('div', { class: 'card', style: { marginTop: '12px' } }, [
-        h('div', { class: 'card-title', text: '球员评分' }),
-      ]);
-      for (const row of [...ratings].sort((a, b) => b.rating - a.rating)) {
-        ratingCard.append(
-          h('div', { class: 'rating-row' }, [
-            h('span', { class: 'rating-name', text: row.player.name }),
-            h('span', { class: 'muted small', text: row.player.position }),
-            row.motm ? h('span', { class: 'motm-tag', text: '全场最佳' }) : h('span'),
-            h('span', {
-              class: `rating-badge${row.rating >= 8 ? ' high' : row.rating < 6 ? ' low' : ''}`,
-              text: row.rating.toFixed(1),
-            }),
-          ]),
-        );
-      }
-      app.append(ratingCard);
-    }
-    renderPressConference(app, detail);
-    app.append(
-      h('div', { class: 'card', style: { marginTop: '12px' } }, [
-        h('div', { class: 'card-title', text: '全场事件' }),
-        buildReplayList(detail),
-      ]),
-    );
+    renderMatchResult(app, detail, {
+      teamId: state!.teamId,
+      seed: state!.seed,
+      season: state!.season,
+      round: state!.round,
+      player: (id) => playerById.get(id),
+      squad: () => squadById.get(state!.teamId) ?? [],
+      conditionsFor,
+      weatherLabel: (weather) => WEATHER_LABELS[weather],
+      refereeLabel: (referee) => REFEREE_LABELS[referee],
+      onRatings: (ratings, motm) => {
+        if (!state) return;
+        state.lastRatings = ratings;
+        state.lastMotm = motm;
+        persist();
+      },
+      adjustMorale: (delta) => {
+        if (!state) return;
+        state.morale = Math.max(0, Math.min(100, state.morale + delta));
+      },
+      adjustFans: (delta) => {
+        if (!state) return;
+        state.fans = Math.max(0, Math.min(100, state.fans + delta));
+      },
+      persist: () => persist(),
+      commitRound: (next) => commitRound(next),
+    });
   }
 
   function finish(): void {
@@ -4937,26 +4793,6 @@ function renderResult(detail: DetailedMatch): void {
   step();
 }
 
-function buildReplayList(detail: DetailedMatch): HTMLElement {
-  const list = h('div', { class: 'timeline', style: { maxHeight: '300px' } });
-  for (const event of detail.events) {
-    if (!event.text) continue;
-    const kind = event.type === 'goal' ? ' goal' : '';
-    list.append(
-      h('div', { class: `event${kind}`.trim() }, [
-        h('div', { class: 'min', text: `${event.minute}'` }),
-        h('div', { text: event.text }),
-      ]),
-    );
-  }
-  return list;
-}
-
-/* ------------------------------------------------------------------ */
-/* 结算                                                                */
-/* ------------------------------------------------------------------ */
-
-/** 赞助商报价：固定赞助费 + 赛季末奖金条件 */
 const SPONSOR_OFFERS = [
   {
     id: 'bank',
