@@ -9,6 +9,7 @@ import { matchdayDates } from '../src/domain/calendar.ts';
 import { simulateSeason } from '../src/engine/season.ts';
 import { seededRandom } from '../src/domain/rng.ts';
 import { aiTactics, styleOf } from '../src/domain/club.ts';
+import { ROGUE_CARDS, aggregateBoosts, draftCards, opponentFor, runScore } from '../src/domain/rogue.ts';
 
 let passed = 0;
 
@@ -31,6 +32,25 @@ check('AI 战术确定且能归类打法', () => {
   const second = aiTactics('man-city', 1);
   assert.deepEqual(first, second);
   assert.ok(['高位逼抢', '稳守反击', '两翼齐飞', '长传冲吊', '控球渗透', '均衡推进'].includes(styleOf(first)));
+});
+
+check('Roguelike：卡牌有代价、Boss 是最强队', () => {
+  assert.ok(ROGUE_CARDS.length >= 10);
+  const allin = aggregateBoosts(['allin']);
+  assert.ok((allin.xg ?? 1) > 1, '进攻没有加成');
+  assert.ok((allin.defenseXg ?? 1) > 1, '赌博卡没有代价');
+
+  const draft = draftCards(seededRandom('rogue-test'), [], 3, false);
+  assert.equal(draft.length, 3);
+  assert.ok(!draft.some((card) => card.tag === 'curse'), '普通抽卡不该出诅咒卡');
+
+  const teams = TEAMS_BY_LEAGUE.laliga;
+  const boss = opponentFor(10, 1, teams, 'real-madrid', true);
+  const strongest = [...teams]
+    .filter((team) => team.id !== 'real-madrid')
+    .sort((a, b) => b.strength - a.strength)[0];
+  assert.equal(boss.teamId, strongest.id);
+  assert.ok(runScore(3, 1, 10, 50) > runScore(1, 0, 3, 10));
 });
 
 check('2026-27 联赛结构与升降级', () => {

@@ -1756,3 +1756,68 @@ table tbody tr:hover {
   background: rgba(251, 191, 36, 0.14);
   color: #fcd34d;
 }
+
+/* ---------- Roguelike v2 ---------- */
+
+.rogue-progress {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 16px;
+  flex-wrap: wrap;
+}
+
+.rogue-step {
+  min-width: 34px;
+  padding: 4px 8px;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rogue-step.done {
+  border-color: rgba(45, 216, 116, 0.4);
+  color: #86efac;
+}
+
+.rogue-step.current {
+  background: rgba(79, 143, 247, 0.16);
+  border-color: rgba(79, 143, 247, 0.5);
+  color: #cfe1ff;
+}
+
+.rogue-step.boss {
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fcd34d;
+}
+
+.rogue-node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 10px 0 16px;
+}
+
+.rogue-node {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.rogue-node-title {
+  font-weight: 650;
+}
+
+.rogue-card-tag {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(79, 143, 247, 0.14);
+  border: 1px solid rgba(79, 143, 247, 0.28);
+  color: #cfe1ff;
+}
