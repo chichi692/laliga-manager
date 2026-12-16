@@ -35,6 +35,7 @@ export function aiTactics(teamId: string, season: number): Tactics {
     tempo: 40 + Math.floor(rand() * 45),
     width: 40 + Math.floor(rand() * 45),
     passing: (['short', 'mixed', 'long'] as const)[Math.floor(rand() * 3)],
+    setPiece: (['near', 'far', 'short'] as const)[Math.floor(rand() * 3)],
   };
 }
 

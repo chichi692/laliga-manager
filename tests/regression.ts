@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildLeague, buildWorld } from '../src/data/build.ts';
 import { TEAMS_BY_LEAGUE } from '../src/data/leagues.ts';
-import { FORMATIONS } from '../src/domain/tactics.ts';
+import { FORMATIONS, DEFAULT_TACTICS } from '../src/domain/tactics.ts';
 import { pickBestXI, rateXI } from '../src/engine/match.ts';
 import {
   applySubstitution,
@@ -146,6 +146,10 @@ check('天气与裁判条件会写入比赛', () => {
   );
   assert.equal(state.conditions.weather, 'rain');
   assert.equal(state.conditions.referee, 'strict');
+});
+
+check('定位球战术可选且默认存在', () => {
+  assert.ok(['near', 'far', 'short'].includes(DEFAULT_TACTICS.setPiece));
 });
 
 check('2026-27 联赛结构与升降级', () => {

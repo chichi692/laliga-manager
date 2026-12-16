@@ -12,6 +12,9 @@ export type FormationId = '4-3-3' | '4-4-2' | '4-2-3-1' | '3-5-2';
 
 export type PassingStyle = 'short' | 'mixed' | 'long';
 
+/** 定位球打法：前点争顶 / 后点包抄 / 短传战术 */
+export type SetPieceStyle = 'near' | 'far' | 'short';
+
 export interface Tactics {
   formation: FormationId;
   /** 0-100，越高逼抢越凶、体能掉得越快 */
@@ -23,6 +26,8 @@ export interface Tactics {
   /** 0-100，越高越走边路 */
   width: number;
   passing: PassingStyle;
+  /** 定位球打法 */
+  setPiece: SetPieceStyle;
 }
 
 export const DEFAULT_TACTICS: Tactics = {
@@ -32,6 +37,7 @@ export const DEFAULT_TACTICS: Tactics = {
   tempo: 50,
   width: 50,
   passing: 'mixed',
+  setPiece: 'near',
 };
 
 export interface Formation {

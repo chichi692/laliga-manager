@@ -615,6 +615,10 @@ function simulateMinute(state: MatchState, minute: number, rand: () => number): 
     { item: 'cross' as AttackKind, weight: 26 * attacker.mods.cross * (attacker.boosts.crossWeight ?? 1) },
     { item: 'through' as AttackKind, weight: 25 },
     { item: 'counter' as AttackKind, weight: 15 * attacker.mods.counter * (1 + 0.3 * opponentLine) },
+    {
+      item: 'setpiece' as AttackKind,
+      weight: attacker.tactics.setPiece === 'far' ? 11 : attacker.tactics.setPiece === 'near' ? 10 : 7,
+    },
   ]);
   const shooter = pickShooter(attacker.xi, rand);
   const assist = rand() < 0.72 ? pickAssist(attacker.xi, rand, shooter.id) : undefined;
@@ -628,6 +632,14 @@ function simulateMinute(state: MatchState, minute: number, rand: () => number): 
   if (kind === 'through') xg *= attacker.boosts.throughXg ?? 1;
   else if (kind === 'longshot') xg *= attacker.boosts.longshotXg ?? 1;
   else if (kind === 'counter') xg *= attacker.boosts.counterXg ?? 1;
+  else if (kind === 'setpiece') {
+    xg *=
+      attacker.tactics.setPiece === 'far'
+        ? 1.12
+        : attacker.tactics.setPiece === 'near'
+          ? 1.08
+          : 0.92;
+  }
   xg *= attacker.boosts.xg ?? 1;
   xg *= defender.boosts.defenseXg ?? 1;
   xg *= Math.pow(shooter.attributes.finishing / 75, 0.45);

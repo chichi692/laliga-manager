@@ -485,6 +485,7 @@ function loadSave(): SaveState | null {
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
     if (!parsed.tactics) parsed.tactics = { ...DEFAULT_TACTICS };
+    if (!parsed.tactics.setPiece) parsed.tactics.setPiece = 'near';
     if (parsed.lineup === undefined) parsed.lineup = null;
     if (parsed.budget === undefined) parsed.budget = startingBudget(team.strength);
     if (parsed.wageBudget === undefined) parsed.wageBudget = 0;
@@ -4096,8 +4097,36 @@ function renderTacticsTab(panel: HTMLElement, team: Team): void {
     segmented.append(btn);
   }
 
+  // 定位球
+  const setPieceRow = h('div', { class: 'segmented' });
+  const setPieceStyles: { key: 'near' | 'far' | 'short'; label: string; hint: string }[] = [
+    { key: 'near', label: '前点争顶', hint: '中卫前插，争顶成功率更高' },
+    { key: 'far', label: '后点包抄', hint: '绕后点，射门机会更好' },
+    { key: 'short', label: '短传战术', hint: '不开大脚，重新组织' },
+  ];
+  for (const style of setPieceStyles) {
+    const btn = h('button', {
+      class: `seg-btn${tactics.setPiece === style.key ? ' active' : ''}`,
+      text: style.label,
+    });
+    btn.addEventListener('click', () => {
+      if (!state) return;
+      state.tactics.setPiece = style.key;
+      persist();
+      renderHub('tactics');
+    });
+    setPieceRow.append(btn);
+  }
+
   panel.append(h('div', { class: 'card-title', text: '比赛指令' }), sliders);
   panel.append(h('div', { class: 'card-title', text: '传球风格' }), segmented);
+  panel.append(h('div', { class: 'card-title', text: '定位球' }), setPieceRow);
+  panel.append(
+    h('div', {
+      class: 'muted small',
+      text: '定位球：前点争顶更稳、后点包抄射门质量更高、短传战术重新组织但威胁较低。',
+    }),
+  );
   panel.append(h('div', { class: 'card-title', text: '当前效果' }), effectRow);
   updateEffects();
   panel.append(
