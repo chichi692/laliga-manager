@@ -566,7 +566,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 33) return null;
+    if (parsed.version < 1 || parsed.version > 34) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -644,10 +644,11 @@ function loadSave(): SaveState | null {
     if (!parsed.injuryHistory) parsed.injuryHistory = [];
     if (!parsed.facilities) parsed.facilities = { training: 1, medical: 1 };
     if (!parsed.loans) parsed.loans = [];
+    if (parsed.managerReputation === undefined) parsed.managerReputation = 50;
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 33;
+    parsed.version = 34;
     return parsed;
   } catch {
     return null;
@@ -1324,6 +1325,7 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     injuryHistory: [],
     facilities: { training: 1, medical: 1 },
     loans: [],
+    managerReputation: 50,
     lastRatings: {},
     lastMotm: null,
     pendingCup: false,
@@ -1990,6 +1992,7 @@ function renderHub(
       h('div', { class: 'small muted', text: `士气 ${state.morale}` }),
       h('div', { class: 'small muted', text: `球迷 ${state.fans}` }),
       h('div', { class: 'small muted', text: `董事会 ${state.boardConfidence}` }),
+      h('div', { class: 'small muted', text: `声望 ${Math.round(state.managerReputation)}` }),
       h('div', { class: 'small muted', text: `排名 ${myPosition || '—'} · ${myRow?.points ?? 0} 分` }),
       h('button', {
         class: 'btn btn-ghost btn-sm',
@@ -2499,6 +2502,13 @@ function mySquad(): Player[] {
   return state ? (squadById.get(state.teamId) ?? []) : [];
 }
 
+/** 招募吸引力：球队强度 + 主教练声望加成 */
+function clubAppeal(): number {
+  const strength = teamById.get(state?.teamId ?? '')?.strength ?? 70;
+  const reputation = state?.managerReputation ?? 50;
+  return strength + (reputation - 50) / 4;
+}
+
 function wageBill(): number {
   return Math.round(mySquad().reduce((sum, player) => sum + playerWage(player), 0) * 10) / 10;
 }
@@ -2628,7 +2638,7 @@ function tryOffer(player: Player, offer: number): OfferOutcome {
   if (!transferWindowOpen()) return { status: 'error', message: '转会窗已关闭' };
   if (mySquad().length >= 26) return { status: 'error', message: '阵容已满（26 人）' };
 
-  const interest = transferInterest(player, team.strength);
+  const interest = transferInterest(player, clubAppeal());
   if (interest === 'refuse') return { status: 'error', message: `${player.name} 无意加盟` };
 
   const { price, blocked } = askingFor(player);
@@ -2667,7 +2677,7 @@ function submitOffer(player: Player, offer: number): void {
     return;
   }
   if (outcome.status === 'accept') {
-    const wage = demandedWage(player, transferInterest(player, team.strength));
+    const wage = demandedWage(player, transferInterest(player, clubAppeal()));
     completeSign(player, outcome.price, wage);
     return;
   }
@@ -2690,7 +2700,7 @@ function acceptCounter(player: Player): void {
   const team = teamById.get(state.teamId);
   if (!team) return;
 
-  const wage = demandedWage(player, transferInterest(player, team.strength));
+  const wage = demandedWage(player, transferInterest(player, clubAppeal()));
   if (wageBill() + wage > wageBudget()) {
     toast('工资空间不足');
     return;
@@ -2778,7 +2788,7 @@ function openNegotiation(player: Player): void {
     toast(`${player.name} 是${club?.short ?? '对方'}的非卖品`);
     return;
   }
-  const interest = transferInterest(player, team.strength);
+  const interest = transferInterest(player, clubAppeal());
   if (interest === 'refuse') {
     toast(`${player.name} 无意加盟`);
     return;
@@ -2884,7 +2894,7 @@ function openNegotiation(player: Player): void {
       chat!.push({ side: 'club', text: `成交，${formatMoney(outcome.price)}。合作愉快。` });
       renderChat();
       persist();
-      const wage = demandedWage(player, transferInterest(player, team.strength));
+      const wage = demandedWage(player, transferInterest(player, clubAppeal()));
       window.setTimeout(() => {
         overlay.remove();
         completeSign(player, outcome.price, wage, installmentInput.checked);
@@ -2904,7 +2914,7 @@ function openNegotiation(player: Player): void {
     if (!state) return;
     const neg = state.negotiations[player.id];
     if (!neg || neg.counter <= 0) return;
-    const wage = demandedWage(player, transferInterest(player, team.strength));
+    const wage = demandedWage(player, transferInterest(player, clubAppeal()));
     if (state.budget < neg.counter) {
       chat!.push({ side: 'info', text: '转会预算不够，先卖人或等下个窗口。' });
       renderChat();
@@ -3052,7 +3062,7 @@ function completeLoan(player: Player): void {
     return;
   }
   const team = teamById.get(state.teamId);
-  const interest = transferInterest(player, team?.strength ?? 70);
+  const interest = transferInterest(player, clubAppeal());
   if (interest === 'refuse') {
     toast(`${player.name} 无意加盟`);
     return;
@@ -3180,7 +3190,7 @@ function renderTransfersTab(panel: HTMLElement): void {
       .filter((player) => {
         const info = askingFor(player);
         if (info.blocked) return transferFilter === 'all';
-        const interest = transferInterest(player, team?.strength ?? 70);
+        const interest = transferInterest(player, clubAppeal());
         if (transferFilter === 'affordable') return info.price <= budget && interest !== 'refuse';
         if (transferFilter === 'willing') return interest !== 'refuse';
         return true;
@@ -3198,7 +3208,7 @@ function renderTransfersTab(panel: HTMLElement): void {
       const table = h('table');
     const tbody = h('tbody');
     for (const player of visible) {
-      const interest = transferInterest(player, team?.strength ?? 70);
+      const interest = transferInterest(player, clubAppeal());
       const { price, blocked } = askingFor(player);
       const wage = demandedWage(player, interest);
       const club = teamById.get(player.teamId)?.short ?? '';
@@ -5190,6 +5200,13 @@ function commitRound(detail: DetailedMatch): void {
             ? -2
             : 0;
   state.boardConfidence = Math.max(0, Math.min(100, state.boardConfidence + delta + pressure));
+
+  // 主教练声望：赢球上涨、输球下降
+  const repDelta = userGoals > conceded ? 0.6 : userGoals === conceded ? 0.1 : -0.5;
+  state.managerReputation = Math.max(
+    0,
+    Math.min(100, Math.round((state.managerReputation + repDelta) * 10) / 10),
+  );
   if (state.boardConfidence <= 20) {
     state.sacked = true;
     toast('董事会失去了耐心，你被解雇了');
@@ -5262,7 +5279,7 @@ function applyTacticsParams(): void {
         if (player.teamId === state?.teamId) continue;
         const info = askingFor(player);
         if (info.blocked) continue;
-        if (transferInterest(player, team?.strength ?? 70) === 'refuse') continue;
+        if (transferInterest(player, clubAppeal()) === 'refuse') continue;
         if (info.price <= (state?.budget ?? 0) * 0.9) candidates.push(player);
       }
     }
@@ -5278,7 +5295,7 @@ function applyTacticsParams(): void {
         if (player.teamId === state?.teamId) continue;
         const info = askingFor(player);
         if (info.blocked) continue;
-        if (transferInterest(player, team?.strength ?? 70) === 'refuse') continue;
+        if (transferInterest(player, clubAppeal()) === 'refuse') continue;
         // 太便宜的目标没有谈判空间（还价会被四舍五入抹平），演示只挑 2000 万以上
         if (info.price < 20) continue;
         if (info.price <= (state?.budget ?? 0)) pool.push(player);
@@ -5349,7 +5366,7 @@ function applyTacticsParams(): void {
         (player) =>
           !askingFor(player).blocked &&
           askingFor(player).price <= (state?.budget ?? 0) &&
-          transferInterest(player, team?.strength ?? 70) !== 'refuse',
+          transferInterest(player, clubAppeal()) !== 'refuse',
       )
       .sort((a, b) => askingFor(a).price - askingFor(b).price)[0];
     if (target) {
@@ -5778,6 +5795,25 @@ function renderSeasonEnd(table: TableRow[]): void {
               30,
               Math.min(85, 50 + (11 - finalPosition) * 2),
             );
+
+            // 赛季末声望结算
+            const repBonus =
+              finalPosition === 1
+                ? 12
+                : finalPosition <= 4
+                  ? 6
+                  : finalPosition <= 6
+                    ? 3
+                    : finalPosition >= 18
+                      ? -6
+                      : 0;
+            state.managerReputation = Math.max(
+              0,
+              Math.min(100, state.managerReputation + repBonus),
+            );
+            if (repBonus !== 0) {
+              toast(`赛季声望 ${repBonus > 0 ? '+' : ''}${repBonus}`);
+            }
             state.sacked = false;
 
             // 队史记录与成就
@@ -5910,7 +5946,7 @@ if (scenarioParam) {
   if (params.get('buy') === '1' && state) {
     const team = teamById.get(state.teamId);
     const candidates = marketList().filter(
-      (player) => askingFor(player).price <= (state?.budget ?? 0) * 0.5 && transferInterest(player, team?.strength ?? 70) !== 'refuse',
+      (player) => askingFor(player).price <= (state?.budget ?? 0) * 0.5 && transferInterest(player, clubAppeal()) !== 'refuse',
     );
     const target = candidates[candidates.length - 1];
     if (target) completeSign(target, askingFor(target).price, playerWage(target));

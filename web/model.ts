@@ -183,6 +183,8 @@ export interface SaveState {
   facilities: { training: number; medical: number };
   /** 本赛季租借来的球员 */
   loans: { playerId: string; name: string; parentId: string; untilSeason: number }[];
+  /** 主教练声望 0-100，影响球员是否愿意加盟 */
+  managerReputation: number;
 }
 
 /** 情报分析师：等级越高，报告越准，周薪也越贵 */
