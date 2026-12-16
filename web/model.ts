@@ -30,6 +30,15 @@ export interface ScoutMission {
   opponentId: string;
 }
 
+export interface SponsorContract {
+  id: string;
+  name: string;
+  fixed: number;
+  bonusType: 'none' | 'position' | 'goals';
+  /** 签约赛季 */
+  season: number;
+}
+
 /** 完整存档结构 */
 export interface SaveState {
   version: number;
@@ -133,7 +142,9 @@ export interface SaveState {
   /** 董事会信心 0-100 */
   boardConfidence: number;
   /** 本赛季收入明细（百万欧元） */
-  finances: { gate: number; prize: number };
+  finances: { gate: number; prize: number; sponsor: number };
+  /** 本赛季赞助合同 */
+  sponsor: SponsorContract | null;
   /** 是否已被中途解雇 */
   sacked: boolean;
 }

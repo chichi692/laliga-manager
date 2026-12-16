@@ -480,7 +480,7 @@ function loadSave(): SaveState | null {
     const parsed = JSON.parse(raw) as SaveState;
     const team = teamById.get(parsed.teamId);
     if (!team) return null;
-    if (parsed.version < 1 || parsed.version > 26) return null;
+    if (parsed.version < 1 || parsed.version > 27) return null;
 
     // 旧存档字段补齐
     if (!parsed.leagueId) parsed.leagueId = team.leagueId;
@@ -540,12 +540,14 @@ function loadSave(): SaveState | null {
     if (!parsed.youth) parsed.youth = [];
     if (!parsed.potential) parsed.potential = {};
     if (parsed.boardConfidence === undefined) parsed.boardConfidence = 60;
-    if (!parsed.finances) parsed.finances = { gate: 0, prize: 0 };
+    if (!parsed.finances) parsed.finances = { gate: 0, prize: 0, sponsor: 0 };
+    if (!parsed.finances.sponsor) parsed.finances.sponsor = 0;
+    if (parsed.sponsor === undefined) parsed.sponsor = null;
     if (parsed.sacked === undefined) parsed.sacked = false;
     if (!parsed.lastRatings) parsed.lastRatings = {};
     if (parsed.lastMotm === undefined) parsed.lastMotm = null;
 
-    parsed.version = 26;
+    parsed.version = 27;
     return parsed;
   } catch {
     return null;
@@ -1220,7 +1222,8 @@ function startNewGame(teamId: string, tab: 'table' | 'fixtures' | 'squad' | 'sco
     youth: [],
     potential: {},
     boardConfidence: 60,
-    finances: { gate: 0, prize: 0 },
+    finances: { gate: 0, prize: 0, sponsor: 0 },
+    sponsor: null,
     sacked: false,
     lastRatings: {},
     lastMotm: null,
@@ -1952,6 +1955,32 @@ function renderHub(
         ]),
       ]),
     );
+  }
+
+  // 赞助商选择
+  if (!state.sponsor && state.round === 0) {
+    const sponsorCard = h('div', { class: 'card' }, [
+      h('div', { class: 'card-title', text: '选择赞助商' }),
+      h('div', {
+        class: 'muted small',
+        text: '签约后固定赞助费立刻到账，奖金在赛季末按最终排名或进球数结算。',
+      }),
+    ]);
+    for (const offer of SPONSOR_OFFERS) {
+      sponsorCard.append(
+        h('div', { class: 'contract-row' }, [
+          h('span', { class: 'contract-name', text: offer.name }),
+          h('span', { class: 'muted small', text: offer.desc }),
+          h('span', { class: 'contract-fee', text: `${formatMoney(offer.fixed)}` }),
+          h('button', {
+            class: 'btn btn-sm',
+            text: '签约',
+            on: { click: () => signSponsor(offer) },
+          }),
+        ]),
+      );
+    }
+    app.append(sponsorCard);
   }
 
   // 标签页
@@ -3637,6 +3666,14 @@ function renderMissionTab(panel: HTMLElement, team: Team): void {
       h('span', { text: formatMoney(state.finances.prize) }),
     ]),
     h('div', { class: 'board-row' }, [
+      h('span', { class: 'muted', text: '赞助收入' }),
+      h('span', {
+        text: state.sponsor
+          ? `${state.sponsor.name} · ${formatMoney(state.finances.sponsor)}`
+          : formatMoney(state.finances.sponsor),
+      }),
+    ]),
+    h('div', { class: 'board-row' }, [
       h('span', { class: 'muted', text: '转会预算' }),
       h('span', { text: formatMoney(state.budget) }),
     ]),
@@ -4845,6 +4882,59 @@ function buildReplayList(detail: DetailedMatch): HTMLElement {
 /* 结算                                                                */
 /* ------------------------------------------------------------------ */
 
+/** 赞助商报价：固定赞助费 + 赛季末奖金条件 */
+const SPONSOR_OFFERS = [
+  {
+    id: 'bank',
+    name: '城市银行',
+    fixed: 12,
+    bonusType: 'none' as const,
+    desc: '稳定 12M，无附加条件',
+  },
+  {
+    id: 'airline',
+    name: '远航航空',
+    fixed: 6,
+    bonusType: 'position' as const,
+    desc: '6M + 排名奖金（每高一名 4M）',
+  },
+  {
+    id: 'sport',
+    name: '疾风运动',
+    fixed: 8,
+    bonusType: 'goals' as const,
+    desc: '8M + 每个联赛进球 0.4M',
+  },
+];
+
+function signSponsor(offer: (typeof SPONSOR_OFFERS)[number]): void {
+  if (!state) return;
+  state.sponsor = {
+    id: offer.id,
+    name: offer.name,
+    fixed: offer.fixed,
+    bonusType: offer.bonusType,
+    season: state.season,
+  };
+  state.budget = Math.round((state.budget + offer.fixed) * 10) / 10;
+  state.finances.sponsor = Math.round((state.finances.sponsor + offer.fixed) * 10) / 10;
+  persist();
+  toast(`与 ${offer.name} 签约，赞助费 ${formatMoney(offer.fixed)}`);
+  renderHub('table');
+}
+
+/** 赛季末按合同条件结算赞助奖金 */
+function sponsorBonus(position: number, goals: number): number {
+  if (!state?.sponsor) return 0;
+  if (state.sponsor.bonusType === 'position') {
+    return Math.max(0, 11 - position) * 4;
+  }
+  if (state.sponsor.bonusType === 'goals') {
+    return Math.round(goals * 0.4 * 10) / 10;
+  }
+  return 0;
+}
+
 /** 主场门票收入（百万欧元）：容量按球队强度估算，上座率跟球迷支持度走 */
 function gateIncome(team: Team): number {
   const capacity = 18000 + team.strength * 450;
@@ -5466,8 +5556,20 @@ function renderSeasonEnd(table: TableRow[]): void {
             // 赛季奖金与董事会信心重置
             const finalPosition = table.findIndex((row) => row.teamId === state.teamId) + 1;
             const prize = Math.round((21 - finalPosition) * 3 * 10) / 10;
-            state.budget = Math.round((state.budget + prize) * 10) / 10;
-            state.finances = { gate: 0, prize };
+            const goalsScored = state.results.reduce(
+              (sum, match) =>
+                sum +
+                (match.homeId === state.teamId
+                  ? match.homeGoals
+                  : match.awayId === state.teamId
+                    ? match.awayGoals
+                    : 0),
+              0,
+            );
+            const sponsorPaid = sponsorBonus(finalPosition, goalsScored);
+            state.budget = Math.round((state.budget + prize + sponsorPaid) * 10) / 10;
+            state.finances = { gate: 0, prize, sponsor: sponsorPaid };
+            state.sponsor = null;
             state.boardConfidence = Math.max(
               30,
               Math.min(85, 50 + (11 - finalPosition) * 2),
