@@ -1,0 +1,77 @@
+﻿teams=196
+players=4346
+corpus=outlets:30/pundits:20/clubs:96/rivalries:37/fan:60/banks:115/templates:566
+account=测试主帅
+settings=persist/fallback ok
+dataLocation=resolve/copy/backup/auto/apply ok
+contracts=4346
+realContracts=11 generatedContracts=4335
+youth=3 level=1
+wageBudget=236
+transfer=多纳鲁马 fee=125.2
+renew=姆巴佩 拒绝了续约
+sale=已出售 埃斯皮：€18.2M
+loan=道曼 fee=7.6
+saleOffer=已出售 科纳特 至 比利亚雷亚尔：€51.7M
+promote=Sergio Fernández 已升入一线队
+fans=65
+budgetShift=ok
+sponsor=已签下 北辰能源，固定赞助费 €11.0M
+board=董事会批准追加预算 €29.0M。
+playerTalk=你表扬了 多纳鲁马，他的士气提升了。
+scout=Matheus Souza prospect=Vinícius Rocha
+reloadSquad=25
+contractMigration=ok
+roundDates=38 first=2026-08-15
+round1=2026-08-15
+fixtures=380 rounds=38
+midweekRounds=5 rescheduled=42 tightestRest=3 (第 11 轮 2026-10-31 real-madrid)
+newsroomR1=reports:10 fans:10 press:1 sampleComments:5 quotes:3 headline=塞尔塔 0-1 巴列卡诺：一场胜利，两种心情
+intlAfterR4=254 own=4 pending=True
+championPoints=86
+avgGoals=2.74
+champion=皇家马德里
+assists=226 yellow=243 cleanSheets=20 aiTransfers=4 unhappy=1131 transferRequests=2 news=600
+relegation=ok league=laliga2
+fit CB->ST=0.52
+cupReplay=ok rounds=1
+plDecemberRounds=6 boxingDay=True
+plShortRest=125 tightest=3 moved=38 firstNote=改期 · 周五（欧战）
+readiness fresh=1.000 rusty=0.748 tired=0.773
+sharpness rest=28.0 intense=84.0
+decisionsPerMatch=1-2 types=4 (var,tired,shot,card)
+goalPacing matches=20 goals=3.20 duplicateMinute=0 threeIn5=1
+promiseKept trust=42->54
+promiseBroken trust=54->36 broken=1
+benchedLevel=3 level=经纪人放话 jumps=0
+comfort pressure=80->64
+teamUnhappyCount=ok local=0 global=1
+lineupFallback outfieldInjury gks=1 count=11 distinct=11
+lineupFallback keeperInjury gks=1 count=11
+fanBlock moved=True complete=True played=380 totalRounds=39
+dayEvents=34 days=17 multiEventDays=7 optionEvents=15 range=2026-08-16..2026-09-28 cursor=2026-10-01 round=6
+boardPromise=kept confidence=65->67
+scoutAccuracy trust80=0.78 trust20=0.66
+aiRelations player=利瓦科维奇 level=1
+formAutoScroll=False
+Label {X=1120,Y=798,Width=250,Height=42}
+Control {X=232,Y=68,Width=1166,Height=796}
+  StartView {X=0,Y=0,Width=1166,Height=796}
+lineupBatch=changed=2 panelOpen=True slot=1
+europeMatchday=8 knockout=23 europeFinished=True
+cupStage=3 cupFinished=False
+multiLineup=preChanges=2 duplicates=0
+resetLineup=changes=0 duplicates=0 xi=11 bench=10
+decisionShot=shot
+multiSubs=subs=2 panelOpen=True done=2
+timerMinute=75
+newsDetail=2026|西甲|1|real-madrid|barcelona|2026-08-15:比赛 total=69
+uiMatchRound=1
+intlScreensRound=4 own=4 pending=True
+dayEvents=25 multiDays=5
+seasonEndRound=38
+nextSeason=2027
+aiYouth=376 aiSponsors=195 aiBudgets=196
+uiScale=1.20 contentWidth=1166->1170 shellHit=settings contentHit=scale-2
+screens=63
+RESULT=OK

@@ -1,0 +1,21 @@
+{
+  "note": "真实合同到期年份（年）。只收录能核验到具体到期年份的球员；其余球员由引擎按年龄/地位生成合理合同。",
+  "sources": [
+    "Transfermarkt 联赛续约列表（2026-11 / 2026-12 快照）",
+    "ScoutingStats 2026/27 赛季球员列表（合同到期：Jun 20xx）"
+  ],
+  "season": 2026,
+  "players": {
+    "real-madrid:18": 2032,
+    "real-madrid:5": 2027,
+    "barcelona:18": 2030,
+    "arsenal:12": 2031,
+    "arsenal:14": 2028,
+    "man-city:16": 2030,
+    "liverpool:13": 2031,
+    "chelsea:15": 2034,
+    "man-united:11": 2027,
+    "tottenham:13": 2028,
+    "dortmund:11": 2028
+  }
+}

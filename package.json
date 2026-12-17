@@ -1,9 +1,9 @@
 {
   "name": "laliga-manager",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "西甲经理游戏 — 数据、比赛引擎与浏览器界面",
+  "description": "五大联赛经理 — 数据、比赛引擎、浏览器界面与 Windows 原生版",
   "scripts": {
     "start": "node server.ts",
     "sim": "node src/cli/simulate.ts",
@@ -21,6 +21,7 @@
     "scenarios": "node src/cli/scenarios.ts",
     "ratings": "node src/cli/ratings.ts",
     "validate": "node src/cli/validate.ts",
-    "test": "node tests/regression.ts"
+    "test": "node tests/regression.ts",
+    "native": "powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1"
   }
 }

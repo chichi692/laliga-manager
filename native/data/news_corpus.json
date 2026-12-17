@@ -1,0 +1,2413 @@
+{
+  "Version": 1,
+  "GeneratedBy": "tools/build-news-corpus.py",
+  "Description": "五大联赛 AI 新闻室语料：媒体画像、虚构评论员、96 家俱乐部昵称、死敌关系和原创句式。",
+  "Outlets": [
+    {
+      "LeagueId": "pl",
+      "Name": "泰晤士报",
+      "Type": "权威大报",
+      "Style": "冷静、克制，喜欢从战术和俱乐部治理切入"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "天空体育",
+      "Type": "电视媒体",
+      "Style": "现场感强，强调关键时刻和赛后反应"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "BBC体育",
+      "Type": "公共媒体",
+      "Style": "平衡、专业，重视数据和双方视角"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "每日邮报",
+      "Type": "小报",
+      "Style": "标题党、情绪化，擅长放大争议"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "卫报",
+      "Type": "深度媒体",
+      "Style": "偏战术与文化，文风优雅"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "竞技报",
+      "Type": "专业体育媒体",
+      "Style": "长文复盘，强调结构、数据与伤停"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "马卡报",
+      "Type": "体育大报",
+      "Style": "皇马视角明显，标题响亮"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "阿斯报",
+      "Type": "体育大报",
+      "Style": "马德里主义，强调巨星与更衣室"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "每日体育报",
+      "Type": "体育媒体",
+      "Style": "巴萨视角，喜欢讨论青训和体系"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "世界体育报",
+      "Type": "体育媒体",
+      "Style": "巴萨立场，擅长制造话题"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "科贝电台",
+      "Type": "广播媒体",
+      "Style": "快节奏、观点鲜明，赛后电话节目气氛热烈"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "国家报",
+      "Type": "综合大报",
+      "Style": "冷静、社会视角，喜欢写到俱乐部之外"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "米兰体育报",
+      "Type": "体育大报",
+      "Style": "传统、权威，重视战术细节"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "罗马体育报",
+      "Type": "体育大报",
+      "Style": "罗马视角，文风强硬"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "都灵体育报",
+      "Type": "体育大报",
+      "Style": "尤文视角，擅长转会与更衣室"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "天空意大利",
+      "Type": "电视媒体",
+      "Style": "即时、专业，强调场上细节"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "共和报",
+      "Type": "综合大报",
+      "Style": "文学化、批判性，关注足球的社会面"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "全市场",
+      "Type": "转会媒体",
+      "Style": "数据、转会与合同导向"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "图片报",
+      "Type": "小报",
+      "Style": "短句、抓眼球，喜欢评分和争议"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "踢球者",
+      "Type": "专业体育媒体",
+      "Style": "传统、术语多、战术深度强"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "南德意志报",
+      "Type": "综合大报",
+      "Style": "冷静分析，关注俱乐部文化"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "德国天空",
+      "Type": "电视媒体",
+      "Style": "现场报道，强调采访与情绪"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "体育图片",
+      "Type": "体育媒体",
+      "Style": "故事感强，喜欢人物特写"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "法兰克福汇报",
+      "Type": "综合大报",
+      "Style": "克制、结构化，长于数据"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "队报",
+      "Type": "体育大报",
+      "Style": "法国足球的标杆，专业而直接"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "费加罗报",
+      "Type": "综合大报",
+      "Style": "冷静、精英视角，关注巴黎政治"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "巴黎人报",
+      "Type": "地方大报",
+      "Style": "首都视角，强调巴黎球队"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "法国足球",
+      "Type": "专业体育媒体",
+      "Style": "传统、深度，重视球员与更衣室"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "RMCSport",
+      "Type": "体育广播",
+      "Style": "即时、热血，善于制造讨论"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "解放报",
+      "Type": "综合大报",
+      "Style": "文化评论视角，喜欢挑战权威"
+    }
+  ],
+  "Pundits": [
+    {
+      "LeagueId": "pl",
+      "Name": "马丁·哈特",
+      "Former": "前英超中卫",
+      "Style": "防线视角，措辞直接",
+      "Catchphrase": "这球防得像没睡醒。"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "亚历克斯·雷德",
+      "Former": "前英超中场",
+      "Style": "节奏控，重视中场结构",
+      "Catchphrase": "谁控制第二落点，谁就控制比赛。"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "乔纳森·贝尔",
+      "Former": "数据评论员",
+      "Style": "只看禁区触球和 xG",
+      "Catchphrase": "数据不会替你赢球，但会告诉你为什么输。"
+    },
+    {
+      "LeagueId": "pl",
+      "Name": "丹尼尔·肖",
+      "Former": "专栏作家",
+      "Style": "毒舌，喜欢提前下结论",
+      "Catchphrase": "别急着吹，下周才是真考验。"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "路易斯·卡布拉尔",
+      "Former": "前西甲边锋",
+      "Style": "边路视角，强调一对一",
+      "Catchphrase": "边路赢一个身位，整条防线就得后退。"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "埃内斯托·维拉",
+      "Former": "战术教授",
+      "Style": "学院派，喜欢讲空间与层次",
+      "Catchphrase": "球队之间的距离，比球员的名字更重要。"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "玛尔塔·塞拉诺",
+      "Former": "电台评论员",
+      "Style": "情绪充沛，善于捕捉现场气氛",
+      "Catchphrase": "伯纳乌的嘘声从来不是背景音。"
+    },
+    {
+      "LeagueId": "laliga",
+      "Name": "塞尔吉奥·帕尔多",
+      "Former": "前门将",
+      "Style": "门将视角，重视站位和出球",
+      "Catchphrase": "门将的一次犹豫，足以改变整场比赛。"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "安德烈亚·里奇",
+      "Former": "前意甲后卫",
+      "Style": "链式防守的信徒",
+      "Catchphrase": "防守不是退，是让对手无路可走。"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "马泰奥·科斯塔",
+      "Former": "前中场",
+      "Style": "强调比赛阅读和节奏切换",
+      "Catchphrase": "真正的强弱，往往在第一个压迫动作里就写好了。"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "朱莉娅·莫雷蒂",
+      "Former": "战术记者",
+      "Style": "细致、克制，喜欢用热区说话",
+      "Catchphrase": "禁区前沿那一块草皮，是谁都想要的钥匙。"
+    },
+    {
+      "LeagueId": "seriea",
+      "Name": "保罗·费拉里",
+      "Former": "前前锋",
+      "Style": "前锋视角，直来直去",
+      "Catchphrase": "前锋不进球，所有漂亮过程都会变成废话。"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "汉斯·克鲁格",
+      "Former": "前德甲门将",
+      "Style": "门将视角，重视定位球",
+      "Catchphrase": "定位球丢球，通常不是身高问题，是没人说话。"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "尤利娅·施耐德",
+      "Former": "数据记者",
+      "Style": "量化分析，反对印象流",
+      "Catchphrase": "不要只看得分，看看谁把球送进了危险区域。"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "托比亚斯·朗",
+      "Former": "青训专家",
+      "Style": "关注年轻球员和培养路径",
+      "Catchphrase": "十九岁不是借口，机会也不会等人。"
+    },
+    {
+      "LeagueId": "bundesliga",
+      "Name": "菲利普·布兰特",
+      "Former": "前中场",
+      "Style": "压迫与转换视角",
+      "Catchphrase": "抢回来之后那三秒，才是真正的进攻开始。"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "朱利安·莫罗",
+      "Former": "前法甲中场",
+      "Style": "平衡视角，重视身体对抗",
+      "Catchphrase": "法甲的比赛，要先赢下对抗，再谈战术。"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "克莱尔·杜邦",
+      "Former": "战术分析师",
+      "Style": "视频分析派，喜欢空格",
+      "Catchphrase": "球员看球，教练看球后面的空间。"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "伊夫·勒鲁",
+      "Former": "前边锋",
+      "Style": "边路视角，强调速度变化",
+      "Catchphrase": "边锋不是跑得快，是让对手不知道你什么时候跑。"
+    },
+    {
+      "LeagueId": "ligue1",
+      "Name": "纳迪娅·本萨义德",
+      "Former": "体育记者",
+      "Style": "巴黎足球观察者",
+      "Catchphrase": "巴黎从不缺天赋，缺的是九十分钟的耐心。"
+    }
+  ],
+  "Clubs": [
+    {
+      "Id": "man-city",
+      "Name": "曼彻斯特城",
+      "Short": "曼城",
+      "Nickname": "蓝月亮",
+      "City": "曼彻斯特",
+      "Stadium": "伊蒂哈德",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "arsenal",
+      "Name": "阿森纳",
+      "Short": "阿森纳",
+      "Nickname": "枪手",
+      "City": "伦敦",
+      "Stadium": "酋长球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "liverpool",
+      "Name": "利物浦",
+      "Short": "利物浦",
+      "Nickname": "红军",
+      "City": "利物浦",
+      "Stadium": "安菲尔德",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "chelsea",
+      "Name": "切尔西",
+      "Short": "切尔西",
+      "Nickname": "蓝军",
+      "City": "伦敦",
+      "Stadium": "斯坦福桥",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "man-united",
+      "Name": "曼彻斯特联",
+      "Short": "曼联",
+      "Nickname": "红魔",
+      "City": "曼彻斯特",
+      "Stadium": "老特拉福德",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "tottenham",
+      "Name": "托特纳姆热刺",
+      "Short": "热刺",
+      "Nickname": "白百合",
+      "City": "伦敦",
+      "Stadium": "热刺球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "newcastle",
+      "Name": "纽卡斯尔联",
+      "Short": "纽卡",
+      "Nickname": "喜鹊",
+      "City": "纽卡斯尔",
+      "Stadium": "圣詹姆斯公园",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "aston-villa",
+      "Name": "阿斯顿维拉",
+      "Short": "维拉",
+      "Nickname": "维拉人",
+      "City": "伯明翰",
+      "Stadium": "维拉公园",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "brighton",
+      "Name": "布莱顿",
+      "Short": "布莱顿",
+      "Nickname": "海鸥",
+      "City": "布莱顿",
+      "Stadium": "美国运通球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "crystal-palace",
+      "Name": "水晶宫",
+      "Short": "水晶宫",
+      "Nickname": "老鹰",
+      "City": "伦敦",
+      "Stadium": "塞尔赫斯特公园",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "nottingham-forest",
+      "Name": "诺丁汉森林",
+      "Short": "森林",
+      "Nickname": "森林",
+      "City": "诺丁汉",
+      "Stadium": "城市球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "brentford",
+      "Name": "布伦特福德",
+      "Short": "布伦特福德",
+      "Nickname": "蜜蜂",
+      "City": "伦敦",
+      "Stadium": "社区球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "fulham",
+      "Name": "富勒姆",
+      "Short": "富勒姆",
+      "Nickname": "农场主",
+      "City": "伦敦",
+      "Stadium": "克拉文农场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "bournemouth",
+      "Name": "伯恩茅斯",
+      "Short": "伯恩茅斯",
+      "Nickname": "樱桃",
+      "City": "伯恩茅斯",
+      "Stadium": "迪恩球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "everton",
+      "Name": "埃弗顿",
+      "Short": "埃弗顿",
+      "Nickname": "太妃糖",
+      "City": "利物浦",
+      "Stadium": "希尔·迪金森",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "leeds",
+      "Name": "利兹联",
+      "Short": "利兹联",
+      "Nickname": "白玫瑰",
+      "City": "利兹",
+      "Stadium": "埃兰路",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "sunderland",
+      "Name": "桑德兰",
+      "Short": "桑德兰",
+      "Nickname": "黑猫",
+      "City": "桑德兰",
+      "Stadium": "光明球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "coventry",
+      "Name": "考文垂",
+      "Short": "考文垂",
+      "Nickname": "天蓝",
+      "City": "考文垂",
+      "Stadium": "理光竞技场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "ipswich",
+      "Name": "伊普斯维奇",
+      "Short": "伊普斯维奇",
+      "Nickname": "拖拉机男孩",
+      "City": "伊普斯维奇",
+      "Stadium": "波特曼路",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "hull",
+      "Name": "赫尔城",
+      "Short": "赫尔城",
+      "Nickname": "老虎",
+      "City": "赫尔",
+      "Stadium": "MKM球场",
+      "LeagueId": "pl"
+    },
+    {
+      "Id": "real-madrid",
+      "Name": "皇家马德里",
+      "Short": "皇马",
+      "Nickname": "银河战舰",
+      "City": "马德里",
+      "Stadium": "伯纳乌",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "barcelona",
+      "Name": "巴塞罗那",
+      "Short": "巴萨",
+      "Nickname": "红蓝军团",
+      "City": "巴塞罗那",
+      "Stadium": "奥林匹克球场",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "atletico",
+      "Name": "马德里竞技",
+      "Short": "马竞",
+      "Nickname": "床单军团",
+      "City": "马德里",
+      "Stadium": "大都会",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "athletic",
+      "Name": "毕尔巴鄂竞技",
+      "Short": "毕尔巴鄂",
+      "Nickname": "狮子",
+      "City": "毕尔巴鄂",
+      "Stadium": "圣马梅斯",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "villarreal",
+      "Name": "比利亚雷亚尔",
+      "Short": "黄潜",
+      "Nickname": "黄色潜水艇",
+      "City": "比利亚雷亚尔",
+      "Stadium": "陶瓷球场",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "betis",
+      "Name": "皇家贝蒂斯",
+      "Short": "贝蒂斯",
+      "Nickname": "绿白军团",
+      "City": "塞维利亚",
+      "Stadium": "贝尼托·比利亚马林",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "real-sociedad",
+      "Name": "皇家社会",
+      "Short": "皇社",
+      "Nickname": "蓝白军团",
+      "City": "圣塞巴斯蒂安",
+      "Stadium": "阿诺埃塔",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "sevilla",
+      "Name": "塞维利亚",
+      "Short": "塞维利亚",
+      "Nickname": "红白军团",
+      "City": "塞维利亚",
+      "Stadium": "皮斯胡安",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "deportivo",
+      "Name": "拉科鲁尼亚",
+      "Short": "拉科",
+      "Nickname": "超级拉科",
+      "City": "拉科鲁尼亚",
+      "Stadium": "里亚索",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "celta",
+      "Name": "塞尔塔",
+      "Short": "塞尔塔",
+      "Nickname": "天蓝军团",
+      "City": "维哥",
+      "Stadium": "巴拉伊多斯",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "rayo",
+      "Name": "巴列卡诺",
+      "Short": "巴列卡诺",
+      "Nickname": "闪电",
+      "City": "马德里",
+      "Stadium": "巴列卡斯",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "racing",
+      "Name": "桑坦德竞技",
+      "Short": "桑坦德",
+      "Nickname": "绿白",
+      "City": "桑坦德",
+      "Stadium": "萨丁内罗",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "osasuna",
+      "Name": "奥萨苏纳",
+      "Short": "奥萨苏纳",
+      "Nickname": "红蓝军团",
+      "City": "潘普洛纳",
+      "Stadium": "萨达尔",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "valencia",
+      "Name": "瓦伦西亚",
+      "Short": "瓦伦",
+      "Nickname": "蝙蝠军团",
+      "City": "瓦伦西亚",
+      "Stadium": "梅斯塔利亚",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "getafe",
+      "Name": "赫塔费",
+      "Short": "赫塔费",
+      "Nickname": "蓝军",
+      "City": "赫塔费",
+      "Stadium": "阿方索·佩雷斯",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "malaga",
+      "Name": "马拉加",
+      "Short": "马拉加",
+      "Nickname": "锚",
+      "City": "马拉加",
+      "Stadium": "罗萨莱达",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "alaves",
+      "Name": "阿拉维斯",
+      "Short": "阿拉维斯",
+      "Nickname": "光荣",
+      "City": "维多利亚",
+      "Stadium": "门迪索罗萨",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "espanyol",
+      "Name": "西班牙人",
+      "Short": "西班牙人",
+      "Nickname": "鹦鹉",
+      "City": "巴塞罗那",
+      "Stadium": "RCDE球场",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "elche",
+      "Name": "埃尔切",
+      "Short": "埃尔切",
+      "Nickname": "绿白军团",
+      "City": "埃尔切",
+      "Stadium": "马丁内斯·巴莱罗",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "levante",
+      "Name": "莱万特",
+      "Short": "莱万特",
+      "Nickname": "青蛙",
+      "City": "瓦伦西亚",
+      "Stadium": "瓦伦西亚城",
+      "LeagueId": "laliga"
+    },
+    {
+      "Id": "inter",
+      "Name": "国际米兰",
+      "Short": "国米",
+      "Nickname": "蓝黑军团",
+      "City": "米兰",
+      "Stadium": "圣西罗",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "napoli",
+      "Name": "那不勒斯",
+      "Short": "那不勒斯",
+      "Nickname": "蓝衣军团",
+      "City": "那不勒斯",
+      "Stadium": "马拉多纳",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "juventus",
+      "Name": "尤文图斯",
+      "Short": "尤文",
+      "Nickname": "老妇人",
+      "City": "都灵",
+      "Stadium": "安联球场",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "milan",
+      "Name": "AC米兰",
+      "Short": "米兰",
+      "Nickname": "红黑军团",
+      "City": "米兰",
+      "Stadium": "圣西罗",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "atalanta",
+      "Name": "亚特兰大",
+      "Short": "亚特兰大",
+      "Nickname": "女神",
+      "City": "贝加莫",
+      "Stadium": "蓝色竞技场",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "roma",
+      "Name": "罗马",
+      "Short": "罗马",
+      "Nickname": "红狼",
+      "City": "罗马",
+      "Stadium": "奥林匹克球场",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "lazio",
+      "Name": "拉齐奥",
+      "Short": "拉齐奥",
+      "Nickname": "蓝鹰",
+      "City": "罗马",
+      "Stadium": "奥林匹克球场",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "fiorentina",
+      "Name": "佛罗伦萨",
+      "Short": "紫百合",
+      "Nickname": "紫百合",
+      "City": "佛罗伦萨",
+      "Stadium": "弗兰基",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "bologna",
+      "Name": "博洛尼亚",
+      "Short": "博洛尼亚",
+      "Nickname": "红蓝",
+      "City": "博洛尼亚",
+      "Stadium": "达拉拉",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "torino",
+      "Name": "都灵",
+      "Short": "都灵",
+      "Nickname": "公牛",
+      "City": "都灵",
+      "Stadium": "奥林匹克大球场",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "udinese",
+      "Name": "乌迪内斯",
+      "Short": "乌迪内斯",
+      "Nickname": "斑马",
+      "City": "乌迪内",
+      "Stadium": "弗留利",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "genoa",
+      "Name": "热那亚",
+      "Short": "热那亚",
+      "Nickname": "狮鹫",
+      "City": "热那亚",
+      "Stadium": "马拉西",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "como",
+      "Name": "科莫",
+      "Short": "科莫",
+      "Nickname": "湖之队",
+      "City": "科莫",
+      "Stadium": "西尼加利亚",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "cagliari",
+      "Name": "卡利亚里",
+      "Short": "卡利亚里",
+      "Nickname": "红蓝岛民",
+      "City": "卡利亚里",
+      "Stadium": "联合球场",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "lecce",
+      "Name": "莱切",
+      "Short": "莱切",
+      "Nickname": "小辣椒",
+      "City": "莱切",
+      "Stadium": "维亚德尔马雷",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "venezia",
+      "Name": "威尼斯",
+      "Short": "威尼斯",
+      "Nickname": "飞狮",
+      "City": "威尼斯",
+      "Stadium": "彭佐",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "parma",
+      "Name": "帕尔马",
+      "Short": "帕尔马",
+      "Nickname": "十字军",
+      "City": "帕尔马",
+      "Stadium": "塔尔迪尼",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "sassuolo",
+      "Name": "萨索洛",
+      "Short": "萨索洛",
+      "Nickname": "绿黑",
+      "City": "萨索洛",
+      "Stadium": "马佩伊",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "frosinone",
+      "Name": "弗罗西诺内",
+      "Short": "弗罗西诺内",
+      "Nickname": "黄蓝",
+      "City": "弗罗西诺内",
+      "Stadium": "斯蒂尔佩",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "monza",
+      "Name": "蒙扎",
+      "Short": "蒙扎",
+      "Nickname": "风神",
+      "City": "蒙扎",
+      "Stadium": "布里安特奥",
+      "LeagueId": "seriea"
+    },
+    {
+      "Id": "bayern",
+      "Name": "拜仁慕尼黑",
+      "Short": "拜仁",
+      "Nickname": "南部之星",
+      "City": "慕尼黑",
+      "Stadium": "安联球场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "leverkusen",
+      "Name": "勒沃库森",
+      "Short": "药厂",
+      "Nickname": "药厂",
+      "City": "勒沃库森",
+      "Stadium": "拜耳竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "dortmund",
+      "Name": "多特蒙德",
+      "Short": "多特",
+      "Nickname": "大黄蜂",
+      "City": "多特蒙德",
+      "Stadium": "伊杜纳信号公园",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "leipzig",
+      "Name": "RB莱比锡",
+      "Short": "莱比锡",
+      "Nickname": "红牛",
+      "City": "莱比锡",
+      "Stadium": "红牛竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "frankfurt",
+      "Name": "法兰克福",
+      "Short": "法兰克福",
+      "Nickname": "雄鹰",
+      "City": "法兰克福",
+      "Stadium": "德意志银行公园",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "stuttgart",
+      "Name": "斯图加特",
+      "Short": "斯图加特",
+      "Nickname": "施瓦本",
+      "City": "斯图加特",
+      "Stadium": "奔驰竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "freiburg",
+      "Name": "弗赖堡",
+      "Short": "弗赖堡",
+      "Nickname": "森林人",
+      "City": "弗赖堡",
+      "Stadium": "欧洲公园球场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "mainz",
+      "Name": "美因茨",
+      "Short": "美因茨",
+      "Nickname": "美因茨人",
+      "City": "美因茨",
+      "Stadium": "梅瓦竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "bremen",
+      "Name": "云达不莱梅",
+      "Short": "不莱梅",
+      "Nickname": "绿白",
+      "City": "不莱梅",
+      "Stadium": "威悉球场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "gladbach",
+      "Name": "门兴格拉德巴赫",
+      "Short": "门兴",
+      "Nickname": "小马驹",
+      "City": "门兴",
+      "Stadium": "普鲁士公园",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "hoffenheim",
+      "Name": "霍芬海姆",
+      "Short": "霍芬海姆",
+      "Nickname": "村队",
+      "City": "辛斯海姆",
+      "Stadium": "莱茵-内卡竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "augsburg",
+      "Name": "奥格斯堡",
+      "Short": "奥格斯堡",
+      "Nickname": "富格尔城",
+      "City": "奥格斯堡",
+      "Stadium": "WWK竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "union-berlin",
+      "Name": "柏林联合",
+      "Short": "柏林联合",
+      "Nickname": "钢铁",
+      "City": "柏林",
+      "Stadium": "老林务所",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "hamburg",
+      "Name": "汉堡",
+      "Short": "汉堡",
+      "Nickname": "北大王",
+      "City": "汉堡",
+      "Stadium": "人民公园球场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "cologne",
+      "Name": "科隆",
+      "Short": "科隆",
+      "Nickname": "山羊",
+      "City": "科隆",
+      "Stadium": "莱茵能源球场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "paderborn",
+      "Name": "帕德博恩",
+      "Short": "帕德博恩",
+      "Nickname": "帕德博恩人",
+      "City": "帕德博恩",
+      "Stadium": "本特勒竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "schalke",
+      "Name": "沙尔克04",
+      "Short": "沙尔克",
+      "Nickname": "矿工",
+      "City": "盖尔森基兴",
+      "Stadium": "费尔廷斯竞技场",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "elversberg",
+      "Name": "埃尔弗斯贝格",
+      "Short": "埃尔弗斯贝格",
+      "Nickname": "乡村球队",
+      "City": "埃尔弗斯贝格",
+      "Stadium": "乌尔萨法姆",
+      "LeagueId": "bundesliga"
+    },
+    {
+      "Id": "psg",
+      "Name": "巴黎圣日耳曼",
+      "Short": "巴黎",
+      "Nickname": "大巴黎",
+      "City": "巴黎",
+      "Stadium": "王子公园",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "marseille",
+      "Name": "马赛",
+      "Short": "马赛",
+      "Nickname": "马赛人",
+      "City": "马赛",
+      "Stadium": "韦洛德罗姆",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "monaco",
+      "Name": "摩纳哥",
+      "Short": "摩纳哥",
+      "Nickname": "公国军团",
+      "City": "摩纳哥",
+      "Stadium": "路易二世",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "lyon",
+      "Name": "里昂",
+      "Short": "里昂",
+      "Nickname": "里昂雄狮",
+      "City": "里昂",
+      "Stadium": "安盟球场",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "lille",
+      "Name": "里尔",
+      "Short": "里尔",
+      "Nickname": "猎犬",
+      "City": "里尔",
+      "Stadium": "皮埃尔·莫鲁瓦",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "nice",
+      "Name": "尼斯",
+      "Short": "尼斯",
+      "Nickname": "老鹰",
+      "City": "尼斯",
+      "Stadium": "安联里维埃拉",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "lens",
+      "Name": "朗斯",
+      "Short": "朗斯",
+      "Nickname": "血金军团",
+      "City": "朗斯",
+      "Stadium": "博拉尔特-德勒利",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "rennes",
+      "Name": "雷恩",
+      "Short": "雷恩",
+      "Nickname": "红黑",
+      "City": "雷恩",
+      "Stadium": "罗阿宗公园",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "strasbourg",
+      "Name": "斯特拉斯堡",
+      "Short": "斯特拉斯堡",
+      "Nickname": "蓝白",
+      "City": "斯特拉斯堡",
+      "Stadium": "拉梅瑙",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "toulouse",
+      "Name": "图卢兹",
+      "Short": "图卢兹",
+      "Nickname": "紫衫",
+      "City": "图卢兹",
+      "Stadium": "市政球场",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "brest",
+      "Name": "布雷斯特",
+      "Short": "布雷斯特",
+      "Nickname": "海盗",
+      "City": "布雷斯特",
+      "Stadium": "弗朗西斯·勒布莱",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "auxerre",
+      "Name": "欧塞尔",
+      "Short": "欧塞尔",
+      "Nickname": "勃艮第",
+      "City": "欧塞尔",
+      "Stadium": "阿贝-德尚",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "angers",
+      "Name": "昂热",
+      "Short": "昂热",
+      "Nickname": "黑军",
+      "City": "昂热",
+      "Stadium": "雷蒙·科帕",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "le-havre",
+      "Name": "勒阿弗尔",
+      "Short": "勒阿弗尔",
+      "Nickname": "天蓝",
+      "City": "勒阿弗尔",
+      "Stadium": "大洋球场",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "troyes",
+      "Name": "特鲁瓦",
+      "Short": "特鲁瓦",
+      "Nickname": "蓝白",
+      "City": "特鲁瓦",
+      "Stadium": "奥布球场",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "le-mans",
+      "Name": "勒芒",
+      "Short": "勒芒",
+      "Nickname": "红黄",
+      "City": "勒芒",
+      "Stadium": "玛丽·马文",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "lorient",
+      "Name": "洛里昂",
+      "Short": "洛里昂",
+      "Nickname": "鳕鱼",
+      "City": "洛里昂",
+      "Stadium": "穆斯图瓦",
+      "LeagueId": "ligue1"
+    },
+    {
+      "Id": "paris-fc",
+      "Name": "巴黎FC",
+      "Short": "巴黎FC",
+      "Nickname": "巴黎蓝白",
+      "City": "巴黎",
+      "Stadium": "让·布安",
+      "LeagueId": "ligue1"
+    }
+  ],
+  "Rivalries": [
+    {
+      "A": "real-madrid",
+      "B": "barcelona",
+      "Name": "国家德比",
+      "Level": 3,
+      "Reason": "西班牙足球最不能中立的一场比赛"
+    },
+    {
+      "A": "real-madrid",
+      "B": "atletico",
+      "Name": "马德里德比",
+      "Level": 3,
+      "Reason": "同城、同一条地铁线，两种颜色"
+    },
+    {
+      "A": "barcelona",
+      "B": "espanyol",
+      "Name": "巴塞罗那德比",
+      "Level": 3,
+      "Reason": "城市归属感的直接碰撞"
+    },
+    {
+      "A": "sevilla",
+      "B": "betis",
+      "Name": "塞维利亚德比",
+      "Level": 3,
+      "Reason": "安达卢西亚的绿白与红白"
+    },
+    {
+      "A": "inter",
+      "B": "milan",
+      "Name": "米兰德比",
+      "Level": 3,
+      "Reason": "同一座圣西罗，两种信仰"
+    },
+    {
+      "A": "juventus",
+      "B": "inter",
+      "Name": "意大利国家德比",
+      "Level": 3,
+      "Reason": "意大利足球最经典的对立"
+    },
+    {
+      "A": "roma",
+      "B": "lazio",
+      "Name": "罗马德比",
+      "Level": 3,
+      "Reason": "首都的荣耀只够一方拿走"
+    },
+    {
+      "A": "bayern",
+      "B": "dortmund",
+      "Name": "德国国家德比",
+      "Level": 3,
+      "Reason": "南部与鲁尔区的长期对抗"
+    },
+    {
+      "A": "psg",
+      "B": "marseille",
+      "Name": "法国国家德比",
+      "Level": 3,
+      "Reason": "巴黎与地中海港口的历史宿怨"
+    },
+    {
+      "A": "arsenal",
+      "B": "tottenham",
+      "Name": "北伦敦德比",
+      "Level": 3,
+      "Reason": "北伦敦只有一种颜色能笑到最后"
+    },
+    {
+      "A": "liverpool",
+      "B": "man-united",
+      "Name": "英格兰国家德比",
+      "Level": 3,
+      "Reason": "英格兰足球历史上最重的对抗之一"
+    },
+    {
+      "A": "man-city",
+      "B": "man-united",
+      "Name": "曼彻斯特德比",
+      "Level": 3,
+      "Reason": "同城两重天"
+    },
+    {
+      "A": "liverpool",
+      "B": "everton",
+      "Name": "默西塞德德比",
+      "Level": 2,
+      "Reason": "同一座城市，同一片码头"
+    },
+    {
+      "A": "chelsea",
+      "B": "arsenal",
+      "Name": "伦敦德比",
+      "Level": 2,
+      "Reason": "伦敦豪门之间的正面对话"
+    },
+    {
+      "A": "chelsea",
+      "B": "tottenham",
+      "Name": "伦敦德比",
+      "Level": 2,
+      "Reason": "伦敦蓝色与白色之间的长期摩擦"
+    },
+    {
+      "A": "newcastle",
+      "B": "sunderland",
+      "Name": "东北德比",
+      "Level": 2,
+      "Reason": "英格兰东北部的工业与骄傲"
+    },
+    {
+      "A": "leeds",
+      "B": "man-united",
+      "Name": "玫瑰德比",
+      "Level": 2,
+      "Reason": "兰开夏与约克郡的老账"
+    },
+    {
+      "A": "aston-villa",
+      "B": "newcastle",
+      "Name": "英格兰老牌对话",
+      "Level": 1,
+      "Reason": "两支拥有悠久历史的球队"
+    },
+    {
+      "A": "athletic",
+      "B": "real-sociedad",
+      "Name": "巴斯克德比",
+      "Level": 2,
+      "Reason": "巴斯克足球的两面旗帜"
+    },
+    {
+      "A": "valencia",
+      "B": "levante",
+      "Name": "瓦伦西亚德比",
+      "Level": 2,
+      "Reason": "同一座城市的两支球队"
+    },
+    {
+      "A": "celta",
+      "B": "deportivo",
+      "Name": "加利西亚德比",
+      "Level": 2,
+      "Reason": "西班牙西北角的蓝白对抗"
+    },
+    {
+      "A": "osasuna",
+      "B": "real-sociedad",
+      "Name": "巴斯克-纳瓦拉德比",
+      "Level": 2,
+      "Reason": "北方邻里的老对手"
+    },
+    {
+      "A": "rayo",
+      "B": "getafe",
+      "Name": "马德里郊区德比",
+      "Level": 1,
+      "Reason": "首都南边的邻里冲突"
+    },
+    {
+      "A": "roma",
+      "B": "napoli",
+      "Name": "太阳德比",
+      "Level": 2,
+      "Reason": "意大利南部的两种太阳"
+    },
+    {
+      "A": "torino",
+      "B": "juventus",
+      "Name": "都灵德比",
+      "Level": 3,
+      "Reason": "都灵属于谁，不需要解释"
+    },
+    {
+      "A": "juventus",
+      "B": "milan",
+      "Name": "意大利德比",
+      "Level": 2,
+      "Reason": "两家最老的豪门"
+    },
+    {
+      "A": "bayern",
+      "B": "leverkusen",
+      "Name": "德甲争冠对决",
+      "Level": 2,
+      "Reason": "拜仁与药厂的近年主线"
+    },
+    {
+      "A": "schalke",
+      "B": "dortmund",
+      "Name": "鲁尔德比",
+      "Level": 3,
+      "Reason": "矿区与黄色的百年对立"
+    },
+    {
+      "A": "stuttgart",
+      "B": "freiburg",
+      "Name": "巴登德比",
+      "Level": 2,
+      "Reason": "德国西南部的邻里之战"
+    },
+    {
+      "A": "cologne",
+      "B": "gladbach",
+      "Name": "莱茵德比",
+      "Level": 2,
+      "Reason": "莱茵河边的老对手"
+    },
+    {
+      "A": "hamburg",
+      "B": "bayern",
+      "Name": "南北德比",
+      "Level": 2,
+      "Reason": "汉堡与慕尼黑的历史对抗"
+    },
+    {
+      "A": "psg",
+      "B": "lyon",
+      "Name": "法甲豪门对话",
+      "Level": 2,
+      "Reason": "巴黎与里昂的王者之争"
+    },
+    {
+      "A": "lyon",
+      "B": "marseille",
+      "Name": "罗讷河德比",
+      "Level": 3,
+      "Reason": "罗讷河两岸的敌对"
+    },
+    {
+      "A": "nice",
+      "B": "monaco",
+      "Name": "蔚蓝海岸德比",
+      "Level": 2,
+      "Reason": "地中海边的邻居"
+    },
+    {
+      "A": "lens",
+      "B": "lille",
+      "Name": "北方德比",
+      "Level": 3,
+      "Reason": "法国北部的矿工与工业城市"
+    },
+    {
+      "A": "rennes",
+      "B": "lorient",
+      "Name": "布列塔尼德比",
+      "Level": 2,
+      "Reason": "布列塔尼的凯尔特德比"
+    },
+    {
+      "A": "psg",
+      "B": "paris-fc",
+      "Name": "巴黎德比",
+      "Level": 2,
+      "Reason": "首都的新老两面"
+    }
+  ],
+  "FanNames": [
+    "北看台老王",
+    "阿杰不看VAR",
+    "足球老中医",
+    "战术板考古学家",
+    "蓝月亮的雨",
+    "安菲尔德的夜",
+    "马德里的猫",
+    "米兰小铁匠",
+    "南看台第十二人",
+    "数据帝",
+    "门将别开大脚",
+    "边路快马",
+    "看台第一排",
+    "补时绝杀爱好者",
+    "退钱哥",
+    "朋友圈教练",
+    "首发名单研究员",
+    "熬夜看球协会",
+    "越位线观察员",
+    "球场保安大爷",
+    "啤酒与三分",
+    "主队替补席",
+    "替补席末端",
+    "球探笔记",
+    "角旗区",
+    "慢镜头患者",
+    "VAR受害者",
+    "周四凌晨三点",
+    "客场大巴司机",
+    "更衣室门缝",
+    "懂球帝退休",
+    "中场休息专家",
+    "定位球爱好者",
+    "红色三分钟",
+    "补时计算器",
+    "看台喇叭",
+    "老板钱包观察员",
+    "转会窗守夜人",
+    "赛季票续费犹豫者",
+    "青年队家长",
+    "草皮管理员",
+    "球门后的网",
+    "赛程表预言家",
+    "积分榜数学家",
+    "降级区钉子户",
+    "欧战资格精算师",
+    "主教练速效救心丸",
+    "队长袖标",
+    "第四官员的板",
+    "足彩反买专家",
+    "雨夜看球人",
+    "凌晨四点的球迷",
+    "半场哨响",
+    "首发十一人",
+    "替补奇兵",
+    "禁区弧顶",
+    "边裁的旗",
+    "金色三分",
+    "老派足球",
+    "看台诗人"
+  ],
+  "FanHandles": [
+    "@northstand88",
+    "@kop_wang",
+    "@madridista_7",
+    "@rossonero",
+    "@xG_nerd",
+    "@var_hater",
+    "@late_drama",
+    "@ultras_cn",
+    "@tifoso",
+    "@suedkurve",
+    "@pitchside",
+    "@boxtobox",
+    "@gegen_press",
+    "@calcio_mio",
+    "@bundesliga_24",
+    "@ligue1_nuit",
+    "@oldschool9",
+    "@wingback",
+    "@goalkeeper_union",
+    "@fourth_official",
+    "@stoppage_time",
+    "@tactics_board",
+    "@setpiece_lab",
+    "@transfer_window",
+    "@matchday_rain",
+    "@cold_night",
+    "@home_end",
+    "@away_allocation",
+    "@reserve_keeper",
+    "@academy_watch",
+    "@derby_day",
+    "@title_race",
+    "@relegation_watch",
+    "@european_nights",
+    "@three_points",
+    "@ninety_plus",
+    "@full_time_whistle",
+    "@beer_football",
+    "@referee_apologist",
+    "@xg_underperform",
+    "@park_the_bus",
+    "@high_line",
+    "@wing_play",
+    "@false_nine",
+    "@number_ten",
+    "@captain_armband",
+    "@youth_team",
+    "@terrace_voice",
+    "@cold_morning",
+    "@away_end",
+    "@ninety_minutes",
+    "@up_the_league",
+    "@cup_night",
+    "@season_ticket",
+    "@board_out",
+    "@trust_the_process",
+    "@football_romance",
+    "@old_ground"
+  ],
+  "Banks": {
+    "headline_win": [
+      "{winner} {score} {loser}：{hero}抢镜，三分到手",
+      "{matchup}：{winner}笑到最后，{loser}吞下苦果",
+      "{hero}决定比赛，{winner} {score} {loser}",
+      "{matchup}｜{winner}拿下关键三分，{loser}留下问号",
+      "{winner} {score} {loser}：赢球之外，还有更多看点",
+      "{venue}见分晓：{winner}击败{loser}",
+      "{winner}重回胜轨，{loser}继续挣扎",
+      "{matchup}：一场胜利，两种心情",
+      "{winner}用一场胜利回答质疑",
+      "{loser}倒在{hero}脚下，{winner}带走胜利",
+      "{matchup}：{winner}的耐心终于得到回报",
+      "从{venue}带走三分：{winner}赢得不轻松"
+    ],
+    "headline_rout": [
+      "{winner} {score} {loser}：一场没有悬念的比赛",
+      "{winner}火力全开，{loser}在{venue}遭遇惨败",
+      "{matchup}：{loser}的防线被彻底拆开",
+      "{winner}用{margin}球优势说明一切",
+      "{winner} {score} {loser}：比分之外，过程同样残酷",
+      "{loser}的至暗时刻：{winner}在{venue}完成碾压",
+      "{hero}领衔，{winner}用{margin}球优势击败{loser}",
+      "{matchup}：{winner}的进攻像潮水，{loser}没有答案"
+    ],
+    "headline_late": [
+      "补时剧本！{hero}第{goal_minute}分钟绝杀，{winner} {score} {loser}",
+      "{winner}读秒上岸，{loser}最后一刻倒下",
+      "{matchup}：第{goal_minute}分钟，比赛才真正开始",
+      "从地狱到天堂：{winner}第{goal_minute}分钟完成绝杀",
+      "{hero}一剑封喉，{winner}在最后时刻偷走胜利",
+      "{loser}距离一分只差几分钟，{winner}说不行",
+      "{matchup}：绝杀、怒吼、混乱，还有三分",
+      "{winner}的替补席冲了出来——第{goal_minute}分钟的答案"
+    ],
+    "headline_comeback": [
+      "让二追三？{winner}完成超级逆转，{loser}崩了",
+      "从落后到反超：{winner}把比赛写成电影",
+      "{matchup}：{winner}的逆转，{loser}的噩梦",
+      "{winner}拒绝投降，{loser}为松懈付出代价",
+      "{hero}带队逆转，{winner} {score} {loser}",
+      "比赛结束了？不，{winner}说还没有",
+      "一场逆转，两种命运：{winner}狂喜，{loser}沉默",
+      "{loser}曾以为胜券在握，{winner}把它抢了回来"
+    ],
+    "headline_draw": [
+      "{matchup}：各取一分，谁都不服",
+      "{home} {hs}-{as} {away}：平局里的暗流",
+      "谁也没赢，但问题都暴露了：{matchup}",
+      "{home}与{away}握手言和，争议没有结束",
+      "{matchup}：一分能接受吗？两边都有话说",
+      "{hero}救主，{home} {hs}-{as} {away}战平",
+      "90分钟后，{home}和{away}还是没分出高下",
+      "{matchup}：比分是平的，情绪不是",
+      "一场谁都输不起的平局：{home} {hs}-{as} {away}",
+      "{home}与{away}各拿一分，悬念还在继续"
+    ],
+    "headline_goalless": [
+      "{matchup}：90分钟，两队都没找到球门",
+      "0-0！{home}和{away}把悬念留到下一场",
+      "{venue}的球门上了锁：{matchup}",
+      "射门不少，进球没有：{home} {hs}-{as} {away}",
+      "{home}和{away}互交白卷，比赛只剩叹息",
+      "零进球之夜：{matchup}"
+    ],
+    "headline_red": [
+      "红牌改变比赛：{winner} {score} {loser}",
+      "{red_player}被罚下，{red_team}为十人应战付出代价",
+      "{matchup}：{red_player}的红牌成为转折点",
+      "十人{red_team}没能守住，{winner}抓住机会",
+      "{red_minute}分钟的红牌，把{red_team}的计划全打乱了",
+      "少打一人之后，{winner} {score} {loser}失去了悬念"
+    ],
+    "headline_derby_win": [
+      "{derby_name}属于{winner}：{score}，三分和面子都拿走",
+      "{derby_name}之夜，{winner}让{loser}哑口无言",
+      "{winner}赢得{derby_name}，{loser}只能吞下苦果",
+      "{matchup}：这不是普通的三分，是{derby_name}",
+      "{derby_name}没有平局的味道：{winner} {score} {loser}",
+      "{winner}在{derby_name}中笑到最后，{loser}的伤口被撒盐",
+      "{derby_name}：{hero}成为{winner}的英雄",
+      "{loser}输掉的不仅是比赛，还有{derby_name}"
+    ],
+    "headline_derby_draw": [
+      "{derby_name}没有赢家，{matchup}",
+      "{derby_name}平分秋色，{home}和{away}都不服",
+      "{matchup}：{derby_name}的悬念延续到下一次相遇",
+      "平局也刺眼：{derby_name}以{score}收场",
+      "{derby_name}没有输家？不，两队都留下遗憾"
+    ],
+    "headline_upset_win": [
+      "冷门！{winner} {score} {loser}，排名被扔进垃圾桶",
+      "{winner}掀翻{loser}，{venue}见证大冷门",
+      "{matchup}：{loser}的豪门光环被摘掉了",
+      "没人看好的{winner}，用{score}给出回答",
+      "{winner}击败{loser}，这是本轮最大的意外",
+      "{loser}输给{winner}，赛后发布会恐怕很难开"
+    ],
+    "lead_win": [
+      "{winner}在{venue}以{score}击败{loser}，拿到了计划内的三分。比赛的大部分时间都由{winner}掌控，但真正让胜负失去悬念的，是{hero}的关键表现。",
+      "{matchup}，{winner}笑到最后。{loser}一度把比赛拖入自己熟悉的节奏，却在关键区域连续犯错。赛后，{venue}的看台把掌声给了赢家。",
+      "一场并不轻松的比赛，{winner}凭借更好的执行力以{score}拿下{loser}。{hero}成为决定胜负的人，{loser}则只能接受结果。",
+      "{winner}带着三分离开{venue}。比分定格在{score}，但过程比比分更曲折：{loser}制造了威胁，{winner}在关键时刻更冷静。",
+      "{matchup}。比赛的转折来自{hero}，{winner}把机会变成了进球，而{loser}在落后之后始终没有找到真正的回应。",
+      "在{venue}的看台前，{winner}以{score}战胜{loser}。从比分看是完胜，从过程看，{loser}至少有过扳平的窗口。",
+      "{loser}不是没有机会，但在{hero}的闪光面前，机会只能变成叹息。{winner}以{score}带走胜利，{venue}的记分牌没有再改变。",
+      "{winner}用一场{score}的胜利止住了外界的讨论，{loser}则要带着新的问题回家。{hero}是本场最刺眼的名字。"
+    ],
+    "lead_rout": [
+      "{winner}以{score}横扫{loser}，比赛很早就失去了悬念。{hero}领衔的攻击线反复撕开对手的防线，{venue}的看台在终场前已经开始庆祝。",
+      "这是一场属于{winner}的比赛。{score}的比分、{margin}球的差距，几乎每一个关键回合都站在赢家这一边。{loser}的防线在持续压力下彻底松动。",
+      "{matchup}。{winner}从第一分钟就把节奏握在手里，{loser}既守不住，也追不上。{hero}的表现让比赛看起来像一场成年队对青年队的较量。",
+      "{loser}在{venue}遭遇了一场难以消化的失利。{winner}的进攻效率高得惊人，{hero}几乎每次拿球都能制造威胁。{score}不是偶然，而是差距的体现。",
+      "{winner}用{margin}个球的优势告诉所有人：今天晚上，{loser}不在同一个级别。{hero}的进球只是开始，后面的每一次推进都像在重复同一个问题。"
+    ],
+    "lead_late": [
+      "比赛进入补时，{venue}的很多人已经准备接受平局。然后{hero}出现了。第{goal_minute}分钟，{winner}完成绝杀，{loser}只能站在原地。",
+      "{winner}在第{goal_minute}分钟拿到制胜球，{loser}距离带走一分只差几分钟。{hero}的冷静与{loser}的松懈，决定了这场{score}。",
+      "整场比赛都像一场拉锯，直到{hero}在第{goal_minute}分钟把天平推向了{winner}。{loser}在最后时刻的注意力下降，被对手抓住了。",
+      "{loser}的防线坚持了几乎整场，却在第{goal_minute}分钟漏掉了{hero}。{winner}以{score}完成绝杀，{venue}瞬间爆炸。",
+      "补时阶段的{venue}没有安静下来，反而迎来了整晚最响的一声。{hero}第{goal_minute}分钟的进球，让{winner}带走三分，也让{loser}带着懊恼离开。"
+    ],
+    "lead_comeback": [
+      "{winner}曾经站在悬崖边上，但他们没有放手。面对{loser}的领先，{winner}一点点把比赛拉了回来，最终以{score}完成逆转。{hero}是关键转折点。",
+      "从落后到反超，{winner}在{venue}演了一出逆转好戏。{loser}一度控制主动，却在{winner}提高强度后失去方向。{score}的终场比分，很难让人相信过程。",
+      "{matchup}。{loser}先拿到优势，但{winner}没有慌乱。{hero}带领球队连续回应，{venue}的情绪被彻底点燃。最后离开球场的是笑着的一方。",
+      "这是一场属于韧性的胜利。{winner}在比分落后时没有改变信念，反而把比赛拖入自己的节奏。{loser}在领先后变得保守，最终付出了代价。",
+      "{loser}离胜利那么近，却在最后被{winner}抢走。{hero}的表现是逆转的起点，{score}是结果，{venue}的欢呼是过程。"
+    ],
+    "lead_draw": [
+      "{matchup}，双方各取一分。比分没有赢家，但比赛留下了足够多的话题：{hero}的发挥、双方错过的机会，以及终场前那次让人议论的判罚。",
+      "{home}与{away}在{venue}以{score}握手言和。两队都曾接近胜利，也都为没拿下比赛而遗憾。",
+      "{score}的平局看上去平静，过程却并不平静。{home}和{away}都创造了机会，也都在关键区域缺少最后一下。",
+      "谁也没有带走三分。{matchup}的比分停在{score}，但这场比赛留下的讨论远远超过一分。",
+      "{home}和{away}都拿到了一分，也都清楚自己错过了什么。{hero}是场上最活跃的球员之一，但足球有时并不奖励活跃。",
+      "{matchup}。进球让{venue}的情绪起起落落，最后却没有赢家。双方教练赛后都提到了细节，而细节恰恰是这场比赛最缺少的东西。",
+      "{home}的控球与{away}的反击都没能换来决定性的进球，{score}是这场拉扯的诚实记录。"
+    ],
+    "lead_goalless": [
+      "{matchup}，零进球。不是没有机会，而是两队都缺少把机会变成进球的那一下。{venue}的球门在90分钟后依然完好。",
+      "{home}与{away}在{venue}互交白卷。比赛有速度、有对抗，也有嘘声，唯独没有进球。",
+      "0-0的比分，往往比看起来更复杂。{home}和{away}都曾接近破门，也都在关键时刻做出了错误选择。",
+      "{matchup}。两队一共完成了{shots_home}次和{shots_away}次射门，却谁也没能完成最后一击。"
+    ],
+    "lead_red": [
+      "{red_player}在第{red_minute}分钟被罚下，比赛的平衡被彻底打破。{winner}抓住人数优势，以{score}击败{loser}。",
+      "一张红牌让{venue}的比赛突然换了剧本。{red_player}离场后，{red_team}不得不改变计划，{winner}最终以{score}拿到胜利。",
+      "{matchup}。{red_minute}分钟的红牌是整场比赛的转折点，{winner}随后控制了局面，{loser}则只能接受失利。",
+      "{red_player}的红牌让{red_team}陷入被动。{winner}没有浪费人数优势，{hero}在关键时刻完成了致命一击。"
+    ],
+    "lead_derby": [
+      "{derby_name}的火焰从第一分钟就烧了起来。{winner}最终以{score}击败{loser}，把三分和城市的骄傲一起留下。",
+      "这不是一场普通的{league}比赛，而是{derby_name}。{winner}在{venue}笑到最后，{loser}则要面对球迷的质问。",
+      "{derby_name}从来没有友谊赛的说法。{winner}用一场{score}证明了自己更狠、更准，也更有耐心。",
+      "{venue}的空气里都是火药味。{loser}先出拳，{winner}回敬得更重，最终比分定格在{score}。"
+    ],
+    "lead_upset": [
+      "赛前几乎没有人看好{winner}，但足球从不按排名踢。{winner}在{venue}以{score}击败{loser}，把冷门写进了这一轮。",
+      "{loser}带着更高的排名和更强的纸面实力来到{venue}，然后被{winner}上了一课。{score}，这就是本轮最响的冷门。",
+      "{winner}没有被{loser}的名气吓住。他们用强度、纪律和{hero}的关键发挥换来一场{score}的胜利。",
+      "本轮最大的意外发生在{venue}：{winner}以{score}拿下{loser}。赛后，{loser}的赛季计划要重新计算。"
+    ],
+    "story_rout": [
+      "{winner}的优势并不只体现在比分。{hero}所在的进攻线不断冲击{loser}的肋部，二点球也几乎全部被赢下。{loser}试图通过换人改变节奏，但效果有限——{shots_winner}次射门和{xg_winner}的xG说明，这不是靠运气拿到的{margin}球大胜。",
+      "{loser}的防守问题从开场就暴露了：边路被拉开，中路又没有保护。{winner}没有急于求成，而是一遍遍把球送进危险区域。{hero}的发挥让每一次推进都像要出事，{score}只是最终的结果。",
+      "比赛很早就进入了{winner}喜欢的轨道。{loser}被迫压出来，身后空间被{hero}反复利用。等{loser}想收紧阵型时，比分已经拉开，{venue}的看台也开始享受这场胜利。"
+    ],
+    "story_late": [
+      "比赛最后阶段，{loser}的阵型已经开始回收，{winner}则把更多球员压到禁区前沿。第{goal_minute}分钟，{hero}抓住了全场最宝贵的一次空间。这样的胜利很残酷，但也很真实：{winner}坚持到了最后，{loser}为几分钟的松懈买单。",
+      "{loser}在大部分时间里都踢得很紧凑，直到最后一次防守沟通出了问题。{winner}没有放过机会，{hero}的射门让比赛在最后时刻改写。足球有时不讲道理，但它永远奖励还站着的人。",
+      "当第四官员举起补时牌时，{winner}仍在把球往禁区里送。{loser}的防线已经退到禁区线附近，解围也不够坚决。{hero}的进球不是偶然，而是{winner}持续施压的结果。"
+    ],
+    "story_comeback": [
+      "{winner}在落后时并没有急于长传，而是继续通过边路和肋部寻找机会。{hero}的发挥改变了前场对抗，{loser}的防线在连续冲击下开始后退。逆转不是某一个瞬间完成的，但{venue}会记住最后那几分钟的吼声。",
+      "{loser}在领先后选择了回收，这给了{winner}越来越多的控球权。{hero}开始频繁在两条线之间拿球，{winner}的推进也从边路转向了更直接的中路。比赛的势头一旦改变，比分就很难保持不变。",
+      "{winner}的中场在落后之后提高了对抗强度，{loser}的反击被一次次掐断。{hero}扳回一球后，{venue}的声音彻底变了。最后的结果看起来像奇迹，实际上是{winner}持续施压换来的。"
+    ],
+    "story_red": [
+      "{red_player}的红牌让比赛的战术前提全部失效。{red_team}少打一人后，{winner}获得了更多控球和空间，{hero}的跑动不断拉扯防线。{red_team}的反击并非没有威胁，只是人数劣势让他们很难同时兼顾两条线。",
+      "红牌之后，{red_team}的阵型被迫变得更窄。{winner}耐心地在两翼转移球，等待防线露出空隙。{hero}的进球正是这种耐心换来的结果。十人应战并不等于缴械，但容错率确实已经降到最低。",
+      "{red_player}离场时，{venue}的看台反应很复杂。{red_team}试图用更保守的方式拖住比赛，但{winner}的持续进攻最终还是打开了缺口。{red_minute}分钟的那张牌，成了这场{score}的分水岭。"
+    ],
+    "story_standard_win": [
+      "{winner}赢在效率。{loser}并非毫无机会，但{winner}在禁区内的处理更果断，{hero}也把握住了属于自己的时刻。比赛没有太多花哨的东西，决定胜负的只是几次更干净的选择。",
+      "{loser}在中场一度占到便宜，但{winner}的防线保持了耐心。随着比赛推进，{winner}的反击质量越来越高，{hero}的跑动也不断制造人数优势。三分来得不算漂亮，但足够实在。",
+      "{winner}没有疯狂压上，而是把节奏控制在自己能够承受的范围内。{loser}的控球更多停留在中后场，真正的威胁并不多。{hero}的一次闪光，足够把比赛推向{winner}这一边。"
+    ],
+    "story_clean_sheet": [
+      "{winner}的零封值得单独表扬。{loser}全场只有{on_target_loser}次射正，{winner}的门将和中卫组合在大多数时间里都保持了耐心。零封不是后卫一个人的功劳，但它总是胜利最稳的底座。",
+      "从数据看，{winner}并没有把{loser}完全按在半场，但真正高质量的丢球机会很少。门将的出击、中卫的补位和中场的回防构成了一个完整的保护层。{hero}在前场的进球，让这份防守工作有了回报。",
+      "{winner}今天的防守不是靠运气，而是靠距离和沟通。{loser}的传中一次次被解围，禁区前沿的二点球也被控制住。零封之后，{winner}只需要一个进球就能拿走比赛。"
+    ],
+    "story_draw": [
+      "{home}控球{poss_home}%，{away}则用反击制造威胁。两队都曾拿到过可以改变比赛的瞬间，也都在最后一传上犹豫。平局不是谁更努力的问题，而是谁都没能把优势变成记分牌上的数字。",
+      "{away}的防守计划执行得不错，{home}的边路传中没有形成足够的威胁。反过来，{away}的反击也缺少最后一脚的精度。比赛在拉扯中消耗掉了时间，{score}是双方共同的遗憾。",
+      "这场平局里，两位门将都比前锋更出彩。{home}和{away}都制造了足够多的推进，却在禁区里缺少冷静。{venue}的看台几次准备欢呼，最后都变成了叹气。"
+    ],
+    "story_goalless": [
+      "{home}完成了{shots_home}次射门，{away}完成了{shots_away}次射门，射正却只有{on_target_home}次和{on_target_away}次。xG合计{xg_total}，这不是一场没有机会的比赛，而是一场没有完成度的比赛。",
+      "两队的防守都没有犯下大错。{home}的控球更多，但真正进入禁区的次数有限；{away}的反击速度不慢，最后一传却总是差一点。0-0的比分，是双方共同写下的。",
+      "{venue}的球门今天像上了锁。{home}和{away}都有过近距离机会，也都在关键时刻选择了错误的一脚。比赛结束后，双方球迷的失望甚至超出了赛前预期。"
+    ],
+    "story_derby": [
+      "{derby_name}的节奏从来不正常。犯规、对抗、看台声浪和每一次边线球都带着情绪。{winner}在这种混乱里保持了更清楚的头脑，{hero}也因此成为比赛的关键名字。",
+      "德比不需要动员。开场不久，双方就把每一次拼抢都当成了最后一次。{loser}并非没有机会，但在{winner}更坚决的回应面前，几次反击都停在了最后一传。",
+      "{derby_name}的意义从来不只是积分。{venue}的看台在赛前就已经站满，{winner}的每一次推进都能换来巨大的声浪。{loser}试图让比赛慢下来，但情绪最终决定了节奏。"
+    ],
+    "story_upset": [
+      "{winner}没有被排名吓倒。他们用紧凑的防线限制{loser}的中路渗透，再用快速反击攻击身后。{hero}的发挥像一根针，扎破了赛前所有的预测。",
+      "{loser}的控球更多，却始终无法把优势变成清晰的射门。{winner}的思路很简单：守住中路，把球交给{hero}，然后等待对手压上。计划不复杂，执行却很到位。",
+      "赛前所有的数据都指向{loser}，比赛却给出了另一种答案。{winner}在对抗中不落下风，定位球和二点球也赢得更积极。{hero}的进球让{venue}陷入了短暂的安静，随后是更大的欢呼。"
+    ],
+    "story_high_scoring": [
+      "这场比赛一共打进{total_goals}球，节奏快到让人来不及喘气。双方防线都不稳定，但球迷会记住的是那些进球，而不是失误。",
+      "{total_goals}个进球，两种完全不同的防守情绪。{winner}和{loser}都在进攻端找到了空间，问题在于谁先把自己的漏洞补上。",
+      "比分牌几乎没有安静过。{winner}和{loser}在攻防转换中都给了对手太多机会，比赛因此变成了一场对攻。最后的结果，属于更能承受混乱的一方。"
+    ],
+    "story_standard": [
+      "{winner}拿下比赛的方式不算华丽，但足够成熟。{loser}在中场对抗中并不吃亏，真正拉开差距的是禁区内的冷静，以及{hero}在关键时刻的选择。",
+      "{winner}的计划很清楚：先保证防线不乱，再等待{loser}的失误。{hero}的跑位为球队提供了出口，{loser}则在一次次回防中消耗掉了耐心。",
+      "这不是一场靠运气的胜利。{winner}在无球时的站位更紧凑，反击时也更有层次。{loser}制造过威胁，但{winner}总能及时把比赛拉回自己的节奏。"
+    ],
+    "stats_xg_dominant": [
+      "数据也站在{winner}这边：射门{shots_winner}-{shots_loser}、xG {xg_winner}-{xg_loser}。{loser}的门将做了几次扑救，否则比分还会更难看。",
+      "{winner}的射门数和射正数都占优，xG 也以{xg_winner}-{xg_loser}领先。比分没有夸张，但过程足以说明谁更接近进球。",
+      "全场xG对比为{xg_home}-{xg_away}。{loser}并非没有反击，但在禁区内的处理明显不如{winner}冷静。"
+    ],
+    "stats_xg_wasteful": [
+      "但xG并不站在{winner}这边。{loser}创造了{xg_loser}的预期进球，却只进了{loser_score}球；{winner}的进攻质量未必更高，却把机会用得更狠。",
+      "如果只看机会质量，{loser}不该输。但足球不奖励如果。{winner}用更少的射门、更高的效率拿走了三分。",
+      "{loser}的xG达到{xg_loser}，{winner}只有{xg_winner}，结果却是另一个方向。射门选择和临门一脚，成了这场比赛最大的分水岭。"
+    ],
+    "stats_clinical": [
+      "{winner}没有追求控球（{poss_winner}%），却把有限的进攻变成了{winner_score}球。{loser}的控球（{poss_loser}%）更多停留在中后场，真正进入禁区的次数有限。",
+      "{winner}的射门只有{shots_winner}次，却打出了{xg_winner}的xG。{loser}控球更多，效率却不在同一档。",
+      "控球率{poss_home}%-{poss_away}%看起来接近，真正拉开差距的是禁区内触球和射正转化率。{winner}在这方面做得更好。"
+    ],
+    "stats_balanced": [
+      "从数据看，双方差距没有比分那么大：射门{shots_home}-{shots_away}，控球{poss_home}%-{poss_away}%。{winner}赢在把握机会，{loser}输在几个关键回合。",
+      "两支球队的射门和xG都很接近，但{winner}在关键时刻多了一点运气，也多了一点冷静。",
+      "数据统计不会记录每一次正确的跑位，但它记录了结果：{winner}的射正更多，{loser}的防守在关键节点出现了松动。"
+    ],
+    "stats_underperform": [
+      "{loser}全场{shots_loser}次射门、xG {xg_loser}，却只换来{loser_score}个进球。这种比赛会让教练组回去看很久录像。",
+      "{loser}的机会并不少，但射正率偏低。{winner}的防线在关键时刻顶住了压力，门将也完成了自己的任务。",
+      "xG {xg_loser}只进{loser_score}球，{loser}的进攻效率需要被认真讨论。反过来，{winner}用更少的资源拿到了更实在的结果。"
+    ],
+    "stats_cards": [
+      "这场比赛的黄牌数是{cards_home}-{cards_away}，对抗强度可见一斑。裁判的尺度引起了一些争议，但{winner}更好地适应了比赛的温度。",
+      "{cards_home}-{cards_away}的黄牌分布说明比赛并不平静。{loser}在落后之后动作变大，{winner}则尽量把情绪留在了规则的边缘。",
+      "裁判今天没有让比赛失控，但几次判罚还是引来了双方的不满。{winner}在争议之后更快地回到了比赛本身。"
+    ],
+    "stats_weather": [
+      "{weather}的天气影响了球的运行，也让比赛多了一些意外。{winner}在二点球和身体对抗上准备得更充分。",
+      "{venue}的草皮和{weather}的天气都不适合精细配合，比赛因此变成了更直接的对抗。{winner}显然更适应这种节奏。",
+      "天气没有成为借口。{winner}在湿滑条件下处理球更干净，{loser}则在几次关键传递上付出了代价。"
+    ],
+    "stats_balanced_draw": [
+      "数据几乎打成平手：控球{poss_home}%-{poss_away}%，射门{shots_home}-{shots_away}，xG {xg_home}-{xg_away}。平局是这场比赛最不意外的结果。",
+      "双方的射正数只差{on_target_diff}次，xG也几乎持平。谁都没有明显优势，谁也都差一点拿走三分。",
+      "从控球到射门，再到xG，两队都咬得很紧。这样的比赛，往往由一个偶然瞬间决定，但今天那个瞬间没有出现。"
+    ],
+    "stats_draw_frustrated": [
+      "{draw_dominant}把比赛压成了半场攻防：射门{draw_shots_for}-{draw_shots_against}，xG {draw_xg_for}-{draw_xg_against}，最后却只换来一场平局。{draw_other}靠门将和禁区里的封堵把比赛拖住了。",
+      "{draw_dominant}的数据优势很明显：xG {draw_xg_for}-{draw_xg_against}，射门{draw_shots_for}-{draw_shots_against}。可足球只认进球，{draw_other}用一次定位球或反击把比分拖住。",
+      "{draw_dominant}本该拿走胜利，但{draw_other}的最后一层防线始终没有被打穿。这样的平局，对占优的一方更像丢掉了一场胜利。"
+    ],
+    "context_title_race": [
+      "这场胜利让{winner}继续留在争冠队列里，目前排名第{winner_rank}。{loser}排在第{loser_rank}，这个夜晚过后，争冠版图又多了一条裂缝。",
+      "{winner}把压力重新甩给了榜首。第{winner_rank}位的他们仍在追赶，而{loser}排第{loser_rank}，与前方的距离没有缩小。",
+      "三分让{winner}继续保持对榜首的压迫。{loser}排名第{loser_rank}，这个结果对他们来说意味着追赶难度又大了一分。"
+    ],
+    "context_top_four": [
+      "{winner}目前排在第{winner_rank}位，仍处在欧战资格区附近；{loser}排第{loser_rank}，欧战门票的竞争不会因为一场失利就结束。",
+      "这场结果直接改写了欧战区的顺序。{winner}升到第{winner_rank}，{loser}停在第{loser_rank}，两队接下来都不能松劲。",
+      "{winner}排名第{winner_rank}，距离前四不远；{loser}排第{loser_rank}，身后的追兵已经越来越近。"
+    ],
+    "context_midtable": [
+      "{winner}上升到第{winner_rank}位，暂时喘了一口气；{loser}排第{loser_rank}，中游的每一天都像在走钢丝。",
+      "这是一场典型的中游对话。{winner}排第{winner_rank}，{loser}排第{loser_rank}，三分让前者的处境明显轻松了一些。",
+      "排名第{winner_rank}的{winner}拿到了想要的结果；排名第{loser_rank}的{loser}则要继续在拥挤的中游寻找出口。"
+    ],
+    "context_relegation": [
+      "{loser}的处境更危险了。他们排在第{loser_rank}位，距离安全线仍有压力；{winner}则用这三分把自己从泥潭边缘往外拉了一点。",
+      "这场比赛的重量在赛后更加明显。{winner}排第{winner_rank}，暂时看到了喘息的空间；{loser}排第{loser_rank}，保级警报继续响着。",
+      "{loser}没有拿到想要的分数。第{loser_rank}位的排名说明问题还在，而{winner}用这三分扩大了安全距离。"
+    ],
+    "context_pressure": [
+      "赛前围绕{loser}的讨论并没有因为这场比赛停止。排名第{loser_rank}、近期状态起伏，董事会和球迷都会继续追问：问题到底出在哪里？",
+      "{winner}赢了球，但这场比赛对{loser}的压力远没有结束。第{loser_rank}位不是灾难，也不是安全区。",
+      "对于{loser}来说，这场失利会被讨论很久。主帅、球员和董事会都必须给出回应。"
+    ],
+    "context_form_good": [
+      "{winner}近期的状态正在回升，这场胜利让更衣室的气氛轻松了不少。{loser}则需要尽快止住下滑，否则压力会从看台传到训练场。",
+      "{winner}把近期的好势头延续了下来。{loser}则要在下一场比赛前回答一个老问题：怎样才能把过程变成结果。",
+      "这场胜利让{winner}暂时摆脱了外界的质疑。{loser}的处境不同，他们需要尽快找回稳定感。"
+    ],
+    "context_derby": [
+      "{derby_name}的三分不只是三分。{winner}的球迷会记住这个夜晚，{loser}的球迷则会在接下来很长一段时间里反复提起。",
+      "这不是一场普通的联赛胜利。对{winner}和{loser}来说，{derby_name}的结果会留在赛季记忆里。",
+      "{derby_name}之后，积分榜上的数字只是故事的一半。另一半点比分更久，也更难消化。"
+    ],
+    "context_rest": [
+      "{winner}接下来还要面对密集赛程，轮换和恢复会是新的考题。{loser}也没有太多时间沮丧，下一场比赛很快就会到来。",
+      "赛季还长，三分和零分都会过去。真正的考验，是两队能不能在下一轮把这场比赛留下的东西继续下去。",
+      "{winner}不能只满足于这一场，{loser}也不能只停留在失望里。下一轮很快就会给出新的答案。"
+    ],
+    "context_title_loss": [
+      "这场比赛对{loser}的赛季目标是一次不小的打击。排名第{loser_rank}的他们，已经没有太多犯错空间。",
+      "{loser}错过了拿分的机会。联赛的竞争不会停下来等任何人，尤其是排名第{loser_rank}的球队。",
+      "对{loser}来说，可怕的不只是比分，而是直接竞争对手又在前面走远了一点。"
+    ],
+    "context_fans": [
+      "看台的声音也值得写进报道。{winner}的球迷在终场前高歌，{loser}的看台则用嘘声表达不满。",
+      "{venue}的赛后被两种情绪填满：{winner}球迷的欢呼，和{loser}球迷压抑着的怒气。",
+      "球迷的情绪从来不是背景。{winner}的看台相信球队正在回来，{loser}的看台则在等一个解释。"
+    ],
+    "context_round": [
+      "这一结果也让本轮{league}的形势变得更加复杂。",
+      "放到整个第{round}轮来看，这场比赛改变了积分榜上不止一个位置。",
+      "这一夜的{league}，因此多了一个值得反复讨论的章节。"
+    ],
+    "context_cup": [
+      "杯赛没有积分可以安慰任何人。{winner}拿走了胜利，{loser}只能把遗憾留在这个夜晚。",
+      "这是杯赛的节奏：机会不多，但每一次都足够致命。{winner}抓住了，{loser}没有。",
+      "杯赛的夜晚只看结果。{winner}的球迷可以把歌唱到终场之后，{loser}则要回去面对现实。"
+    ],
+    "context_cup_replay": [
+      "杯赛的平局不会直接决定晋级。对双方来说，重赛才是真正的答案。",
+      "按照杯赛规则，这场平局只是把悬念往后推了一场。"
+    ],
+    "context_europe": [
+      "欧冠的夜晚没有轻松的胜利。{winner}拿走了结果，{loser}必须在下一场之前找到答案。",
+      "淘汰赛只看谁能继续往前。{winner}跨过了这一关，{loser}的欧冠征程在这里停下。",
+      "欧冠只有晋级和出局，没有安慰奖。{winner}把名字留在了下一轮，{loser}只能接受止步。"
+    ],
+    "context_europe_league": [
+      "欧冠联赛阶段没有一场是轻松的。{winner}拿下结果，继续为前八位置积累资本；{loser}则要尽快止住下滑。",
+      "欧冠联赛阶段的每一个结果都会改变出线形势。{winner}往前走了一步，{loser}的时间开始变少。",
+      "这个夜晚的欧冠联赛阶段又少了一轮悬念。{winner}把主动权握在手里，{loser}只能在下一场追分。"
+    ],
+    "manager_win": [
+      "我们尊重对手，但今天更值得表扬的是球员的执行力。",
+      "比分看起来不错，可我更在意下半场的控制。",
+      "这三分很重要，但赛季还很长，现在谈什么都太早。",
+      "球员们证明了自己能够在压力下踢球。",
+      "我们赢在细节，尤其是丢球后的第一反应。",
+      "看台上的声音给了我们力量，这场胜利属于球迷。",
+      "我不会因为一场胜利就改变对球队的判断，我们还有问题要解决。",
+      "更衣室现在很安静，因为大家都知道下一场更难。"
+    ],
+    "manager_loss": [
+      "责任在我。我们在关键区域做出了错误的选择。",
+      "球员已经尽力了，但这样的结果不能接受。",
+      "我们输掉了比三分更重要的东西：比赛的控制权。",
+      "对手配得上胜利。我们需要诚实面对自己的问题。",
+      "接下来没有时间抱怨，必须马上调整。",
+      "如果继续这样丢球，任何战术都没有意义。",
+      "我不喜欢我们在落后时的反应。",
+      "球迷有理由失望，我们必须用下一场比赛回应。"
+    ],
+    "manager_draw": [
+      "一分不是最坏的结果，但我们的表现配不上更多。",
+      "我们创造了机会，却没有把优势变成进球。",
+      "比赛很开放，双方都有机会，平局也许是合理的。",
+      "我更在意的是丢球之后球队的反应。",
+      "这个结果会让我们继续思考如何在阵地战里做得更好。",
+      "如果每次都要等到落后才醒来，我们不会走得太远。",
+      "我们拿到了一分，但更衣室里没有人满意。"
+    ],
+    "manager_derby": [
+      "我们知道这场比赛意味着什么。赢下它，比普通的三分更让人开心。",
+      "德比从来不是战术板上能完全解释的比赛，今天是我们的日子。",
+      "输掉德比很难受，但我们必须承认对手比我们更想赢下二点球。",
+      "赛前我们说了，先赢对抗，再谈漂亮。球员们做到了。"
+    ],
+    "manager_late": [
+      "我们一直在等一个机会。最后一刻它来了，这就是足球。",
+      "直到最后一分钟，球员都没有放弃。这个进球是对他们的奖励。",
+      "我看了看表，觉得还有时间，然后我们就进球了。"
+    ],
+    "manager_comeback": [
+      "落后时我没有看到慌乱，我看到了球队的性格。",
+      "中场休息时我们说，先把下一个进球拿到，别去想比分。",
+      "球员们没有接受失败，这就是逆转开始的地方。"
+    ],
+    "manager_rout": [
+      "比分有些残酷，但我们确实踢出了训练中的东西。",
+      "我不会因为大胜就飘飘然，对手今天不在最佳状态。",
+      "我们想要建立一种稳定，而不是一场比赛进很多球。"
+    ],
+    "manager_press": [
+      "我不会讨论其他俱乐部的球员，我们只专注于自己的比赛。",
+      "关于我的未来，没有什么可以宣布的。",
+      "裁判的判罚？我尊重他们的工作，但我保留自己的看法。",
+      "球迷有权表达意见，我们会在球场上回应。",
+      "压力一直都在，但我不会把它当成借口。"
+    ],
+    "player_hero": [
+      "我只是做了前锋该做的事，真正的功劳是队友把球送到那里。",
+      "进球当然开心，但最重要的是球队拿到了三分。",
+      "这个夜晚属于整个更衣室。",
+      "我一直在等这样的机会，现在要继续保持。",
+      "我们赛前就知道这会是一场苦战，好在我们没有放弃。"
+    ],
+    "player_loss": [
+      "个人数据不重要，输球就是输球。",
+      "我们会一起承担，然后一起改正。",
+      "现在说什么都没有用，只能把它变成下一场的动力。"
+    ],
+    "pundit_quote_win": [
+      "我赛前就说过，{winner}只要控制住第二落点，比赛就会向他们倾斜。",
+      "{loser}今天最失败的地方，是让{hero}总能在舒服的位置拿球。",
+      "别只看比分，{winner}在无球时的跑动才是这场胜利的底层原因。",
+      "如果我是{loser}的教练，中场休息时第一件事就是换掉一条边路。",
+      "{winner}的防守没有给对手机会，这才是零封最值钱的地方。"
+    ],
+    "pundit_quote_draw": [
+      "两边都在等对方先犯错，结果谁也没等到。",
+      "这个平局很诚实：{home}有控球，{away}有反击，谁都没有最后一下。",
+      "{home}的边路推进太慢，给了{away}整条防线回位的时间。",
+      "平局对双方都是提醒：没有禁区内的最后一脚，控球只是数字。",
+      "如果{home}想拿到更多，中场必须有人敢往前传。"
+    ],
+    "pundit_quote_loss": [
+      "{loser}的中场今天像一条断了的路，前后场根本不是一支球队。",
+      "从这场比赛看，{loser}的口号需要先变成防守纪律。",
+      "如果我是{loser}的教练，明天训练课只练一件事：丢球后的五秒钟。",
+      "别急着换教练，{loser}先要搞清楚是谁在保护后防线。",
+      "这场比赛最刺眼的数据不是射门，而是{loser}丢球后回追的人数。"
+    ],
+    "pundit_close_win": [
+      "{winner}不能只满足于这一场，真正的考验是能否把这种强度保持下去。",
+      "下一轮会很关键。如果{loser}还是这样踢，讨论会继续升级。",
+      "这场比赛的录像会出现在很多教练的剪辑室里，尤其是{loser}的防守片段。",
+      "足球世界从不缺少下一场，问题在于谁能带着答案走出来。"
+    ],
+    "fan_headline_win": [
+      "看台唱到最后：{winner}球迷把{venue}变成了派对",
+      "{loser}球迷提前离场，{winner}看台只剩欢呼",
+      "{score}！{winner}球迷：今天可以多喝一杯",
+      "赢球解千愁？{winner}看台暂时选择相信",
+      "从嘘声到歌声：{winner}球迷的心情过山车"
+    ],
+    "fan_headline_loss": [
+      "{loser}看台沉默，{winner}球迷在远处庆祝",
+      "{score}之后，{loser}看台只剩下质问",
+      "提前退场的不只是比分，还有耐心",
+      "{loser}球迷：这不是我们想看到的周末",
+      "输球夜，{loser}看台的耐心被消耗殆尽"
+    ],
+    "fan_headline_draw": [
+      "一分，两种情绪：{home}和{away}球迷都不满意",
+      "终场哨响，看台上没有赢家",
+      "{score}之后，{home}和{away}球迷各自叹气",
+      "平局夜：有人庆幸，有人愤怒"
+    ],
+    "fan_headline_goalless": [
+      "90分钟没进球，看台先累了",
+      "{home}和{away}球迷：至少防守还行？",
+      "零进球之夜，嘘声比射正多"
+    ],
+    "fan_intro_win": [
+      "{winner}球迷在终场哨响后很久才离开看台。比分是{score}，但对他们来说，真正重要的是球队终于给出了一场能让人相信的比赛。",
+      "从开场的第一脚传球开始，{venue}的看台就保持着高音量。{winner}赢下之后，客队球迷区短暂地安静了下来。",
+      "赛前还在抱怨阵容的{winner}球迷，在终场哨响时已经换了口风。足球就是这样，三分能暂时解决很多问题。",
+      "这场胜利未必能让所有人满意，但至少，{winner}球迷今晚可以带着笑容回家。"
+    ],
+    "fan_intro_loss": [
+      "{loser}球迷在终场前就开始退场。{score}的比分并不只是数字，它让看台上的耐心又少了一层。",
+      "客队球迷的欢呼在{venue}显得格外刺耳。{loser}球迷把不满送给了球队，也送给了教练席。",
+      "输球本身并不陌生，真正让人难受的是过程。{loser}球迷赛后讨论最多的，不是比分，而是球队有没有拼。",
+      "终场哨响后，{loser}的看台没有立刻散去。有人鼓掌，有人骂，更多人只是站着。"
+    ],
+    "fan_intro_draw": [
+      "一分，说不上好也说不上坏。{home}和{away}的球迷在终场后各自讨论着那些没抓住的机会。",
+      "{score}的平局让看台上的情绪很复杂。有人觉得能接受，有人觉得又浪费了九十分钟。",
+      "双方球迷都曾看到胜利的影子，最后却只能握着一分离开。"
+    ],
+    "fan_intro_goalless": [
+      "零进球，零快乐？至少对两边的后卫来说，这是一个可以接受的夜晚。",
+      "看台上最响的声音不是欢呼，而是叹息。{home}和{away}都没能把这个下午变成节日。"
+    ],
+    "fan_intro_derby": [
+      "{derby_name}从来不需要额外动员。终场哨响时，{winner}球迷的歌声和{loser}球迷的嘘声同时存在。",
+      "这是一场会把情绪带到下周的比赛。{derby_name}结束后，城市的颜色暂时只属于一方。"
+    ],
+    "fan_intro_comeback": [
+      "从绝望到狂欢，只用了半场时间。{winner}球迷经历了过山车，而{loser}球迷提前经历了心碎。",
+      "看台上有人在落后时骂，有人在逆转后哭。这就是{winner}球迷今晚的记忆。"
+    ],
+    "fan_intro_late": [
+      "第{goal_minute}分钟，{venue}的客队球迷已经准备庆祝一分，主队球迷则几乎放弃。然后球进了。",
+      "补时阶段的看台最真实：有人不敢看，有人已经开始欢呼。{winner}球迷最终等到了那个瞬间。"
+    ],
+    "fan_intro_rout": [
+      "这不是一场需要捂着眼睛看的比赛，而是一场彻底失去平衡的比赛。{loser}球迷只想尽快离开。",
+      "每进一个球，{winner}球迷的声音就大一分，{loser}球迷的沉默就深一分。"
+    ],
+    "fan_win": [
+      "{team}今天终于踢出了一场像样的比赛，{hero}这状态谁顶得住。",
+      "三分到手，先不骂了，周一再说。",
+      "{opponent}的球迷别急着走，比分牌还没关灯呢。",
+      "这才叫{team}，能跑、能抢、能进球。",
+      "我承认之前声音大了点，今天先道歉，{hero}牛逼。",
+      "在现场看这场太值了，回家路上都能笑出声。",
+      "不是我们踢得多好，是对手给了太多空间，但赢了就是赢了。",
+      "就这比赛内容，下周也别换首发了。",
+      "{team_score}-{opp_score}，我要把这场存下来，难受的时候拿出来看。",
+      "终于不用看赛后评论区吵架了，今天先一致对外。",
+      "教练今天换人居然挺靠谱，先夸一天。",
+      "我们就该这么踢，别整那些花里胡哨的。",
+      "对手有几个球员确实不错，但今天属于我们。",
+      "赢球不可怕，缺谁谁尴尬。",
+      "别问我为什么在笑，问就是三分。",
+      "这就是我们熟悉的{team}，虽然只熟悉了九十分钟。",
+      "有些人赛前说要轮换，现在知道谁不能换了吧。",
+      "今天的跑动和对抗终于配得上这身球衣。",
+      "我宣布，本周不骂董事会。",
+      "先把三分收好，下一轮再继续做梦。"
+    ],
+    "fan_loss": [
+      "又来了，一到关键比赛就拉胯。",
+      "输球可以忍，但这种输法真的看够了。",
+      "{team}的中场今天在干嘛？球都传不到前场。",
+      "教练组能不能解释一下，为什么落后了还在后场倒脚。",
+      "别跟我说过程了，我只看到{team_score}个进球。",
+      "有些人拿着高薪，踢得像在度假。",
+      "对手一逼我们就慌，这是训练里没练过吗？",
+      "输给{opponent}可以，输得这么窝囊不行。",
+      "看台上喊了九十分钟，场上回传了九十分钟。",
+      "这场之后谁还愿意买票？反正我先缓一缓。",
+      "问题是年年都有，解决是一点没有。",
+      "我从不骂球员，但今天真的忍不住了。",
+      "{hero}是唯一还在踢球的人，其他人呢？",
+      "别急着换教练，先把中场换了吧。",
+      "周五还要上班，我为什么要熬夜看这个。",
+      "对手的门将今天都快冻感冒了，我们还在横传。",
+      "这支球队最稳定的就是不稳定。",
+      "别说失望了，我已经开始麻木了。",
+      "看台上的嘘声不是针对某个人，是针对这种踢法。",
+      "下一场再这样，主场也要变成图书馆了。"
+    ],
+    "fan_draw": [
+      "一分，能接受，但不解渴。",
+      "机会都创造了，就是没人能进球。",
+      "{team}的最后一传太差了，多少次了。",
+      "裁判今天有点抢戏，不过我们自己也不争气。",
+      "这比赛看得我血压上来又下去。",
+      "至少没输，往好处想。",
+      "对手今天也一般，我们没赢太可惜。",
+      "别再说什么控制了，控制完倒是射门啊。",
+      "平局像温水，喝着没味，还不解渴。",
+      "下一场必须赢，不然这赛季真要交代了。",
+      "两边的门将今天都挺闲，前锋都挺忙。",
+      "这种比赛最消耗球迷，明明有得赢。"
+    ],
+    "fan_neutral": [
+      "两边都有机会，最后踢成了最合理的平局。",
+      "这场比赛的VAR比前锋还抢镜。",
+      "看台气氛不错，就是球进得少。",
+      "中立球迷表示，最后二十分钟还挺刺激。",
+      "两位门将今天都可以加鸡腿。",
+      "这种比赛最适合配啤酒，不适合配速效救心丸。",
+      "解说说得很热闹，比分牌很冷静。",
+      "我本来只想看十分钟，结果看完了全场。",
+      "赛后两边的球迷都觉得自己亏了，这就是平局。",
+      "场地有点滑，球员还在适应。",
+      "{venue}的草皮今天存在感很强。",
+      "这一轮踢完，积分榜又要乱一阵了。",
+      "这场比赛告诉我们，机会多不等于进球多。",
+      "看完这场，我决定今晚不骂任何一方。",
+      "裁判的哨子不少，但比赛没散。",
+      "好比赛不一定有好比分，今晚就是例子。"
+    ],
+    "fan_late": [
+      "{goal_minute}分钟绝杀，我差点把手机扔了。",
+      "都说要关电视了，结果你告诉我进了？",
+      "最后那个球进的时候，整栋楼都听见了。",
+      "{hero}这一脚，值回全场票价。",
+      "对手坚持了那么久，最后几分钟走神，真可惜。",
+      "补时阶段千万别换台，这就是足球。",
+      "我都不准备看了，然后耳機里传来解说的吼声。",
+      "绝杀之后，我突然不困了。"
+    ],
+    "fan_comeback": [
+      "落后的时候我已经开始骂了，现在我在道歉。",
+      "让{opponent}先高兴一会儿，最后还不是我们赢。",
+      "这就是不放弃的意义，太燃了。",
+      "中场休息的时候我都想关电视了，幸好没有。",
+      "{hero}今晚就是神，谁反对？",
+      "让二追三的剧本，我居然在现场。"
+    ],
+    "fan_rout": [
+      "这不是赢球，这是上课。",
+      "比分已经够狠了，过程更狠。",
+      "对手的防线今天是不是集体请假了？",
+      "我们是不是可以提前吹终场了？",
+      "这种比赛看多了容易膨胀，先冷静一下。",
+      "这才是强队该有的样子。"
+    ],
+    "fan_red": [
+      "那张红牌一出来，比赛就没了。",
+      "{red_player}那个动作真的太蠢了。",
+      "少打一人还能踢成这样，已经不容易了。",
+      "裁判红牌给得没问题，问题是我们之前踢得太松。",
+      "红牌之后我反而觉得能赢，结果想多了。",
+      "十打十一，球员们已经尽力了。",
+      "以后训练能不能加一项：别在没必要的地方犯规。"
+    ],
+    "fan_hero": [
+      "{hero}今天这表现，不值一个全场最佳？",
+      "我以前还质疑过{hero}，今天正式道歉。",
+      "这就是为什么我们要留住{hero}。",
+      "{hero}一拿球，我就感觉有戏。",
+      "对手的防守计划里肯定没写{hero}会这样踢。",
+      "全场最佳没有悬念，就是{hero}。"
+    ],
+    "fan_xg": [
+      "xG又赢了，比分没赢，熟悉的味道。",
+      "数据好看有什么用，球进不去。",
+      "这场比赛xG应该给前锋磕一个。",
+      "别拿xG安慰我了，我要的是三分。",
+      "如果按xG发奖杯，我们现在已经夺冠了。",
+      "射门不少，射正不多，这门将当得也太轻松了。"
+    ],
+    "fan_goalless": [
+      "门将今天都挺忙，前锋都挺闲。",
+      "零比零，但比赛并不无聊，就是没人进球。",
+      "看台嘘声比射正次数多，真实。",
+      "这种比赛最伤球迷，明明有机会。",
+      "两边的防守都挺好，进攻都挺客气。",
+      "0-0，回家路上连讨论的欲望都没有。"
+    ],
+    "fan_derby": [
+      "赢谁都可以，赢{opponent}最爽。",
+      "德比就是德比，哪怕踢得丑，赢了就是英雄。",
+      "赛前说不看，身体还是诚实地打开了直播。",
+      "这场比赛不需要动员，看台上就已经打起来了（不是）。",
+      "输给谁都行，输给{opponent}不行。",
+      "德比结束后，城市里的颜色暂时变了。"
+    ],
+    "fan_goalkeeper": [
+      "门将今天真的尽力了，丢球不能怪他。",
+      "对面门将开挂了吧，扑了多少个了？",
+      "我们门将的扑救值三分，结果前锋全浪费了。",
+      "这场要不是门将，比分真的不敢看。",
+      "门将会不会开大脚不重要，能不能扑单刀才重要。"
+    ],
+    "fan_weather": [
+      "这天气踢球，球都飞不起来，能赢就行。",
+      "雨战就是这样，谁少犯错谁赢。",
+      "风太大，长传都变传中了。",
+      "看台上冻得发抖，场上踢得火热。"
+    ],
+    "fan_board": [
+      "董事会是不是该干点正事了？",
+      "教练有问题，但阵容的问题也不小。",
+      "别再画饼了，先把下一场赢下来。",
+      "转会窗的时候说阵容够用，现在知道了吧。"
+    ],
+    "fan_ref": [
+      "裁判今天这尺度，两边都不满意就对了。",
+      "VAR看了半天，最后给个这？",
+      "别怪裁判了，我们自己踢得也不行。",
+      "裁判的哨子有点碎，比赛节奏被切断了。",
+      "有些判罚我不想讨论，因为我怕被罚款。"
+    ],
+    "pundit_headline_win": [
+      "{pundit}复盘：{winner}赢在哪里，{loser}输在哪里",
+      "战术板：{winner}的胜利不是偶然",
+      "{pundit}：{loser}的问题，比{score}更值得讨论",
+      "从{hero}说起：{winner}做对了什么"
+    ],
+    "pundit_headline_draw": [
+      "{pundit}复盘：{home}和{away}都没有想清楚最后一脚",
+      "战术板：{matchup}，一场被细节困住的平局",
+      "{pundit}：平局不是结果，是两队共同的问题",
+      "为什么{home}和{away}都赢不了这场比赛"
+    ],
+    "pundit_headline_loss": [
+      "{pundit}：{loser}的问题不是这一场才有的",
+      "战术板：{winner}如何拆掉{loser}",
+      "{loser}输球之后，真正该被讨论的是什么"
+    ],
+    "pundit_lead_win": [
+      "{winner}今天赢得很成熟。他们知道什么时候该压迫，什么时候该收回来，这比单纯的控球率更重要。",
+      "{loser}不是没有能力，但他们的进攻太依赖单点。{winner}只需要把这一个点掐住，比赛就会变得可控。",
+      "{hero}的表现当然抢眼，但别忘了{winner}的中场在背后做了多少脏活。"
+    ],
+    "pundit_lead_draw": [
+      "这场平局对双方都不解渴。{home}有球权，{away}有反击，但都缺一个能改变节奏的人。",
+      "{home}的推进太依赖边路，{away}的防线只要把人堆在禁区里就够了。",
+      "双方教练都在等对方先犯错，结果谁也没等到。"
+    ],
+    "pundit_lead_loss": [
+      "{loser}不是输在运气，而是输在结构。中场和防线之间的距离太大了。",
+      "{winner}配得上胜利，但{loser}的表现比比分更让人担心。",
+      "当{loser}需要改变比赛的时候，替补席没有给出答案。"
+    ],
+    "pundit_body": [
+      "从站位看，{winner}把防线提得很高，逼迫{loser}把球传向边路。{loser}的边路传中质量一般，反而给了{winner}更多反击空间。",
+      "{loser}的中场在由守转攻时总是慢半拍，{winner}正好利用了这段时间差。{hero}的跑动方向，也让对手的后卫很难同时照顾身后和肋部。",
+      "定位球是这场比赛的隐藏线索。{winner}的二点球安排明显更细，{loser}在第一次争顶后经常没人保护第二落点。",
+      "{winner}的换人时间不算早，但效果很直接。新上场的球员带来了宽度，也让{hero}不再被两三个人包夹。",
+      "如果{loser}想在下一次交手中改变结果，首先要解决的是中场保护问题，而不是简单换一两个首发。"
+    ],
+    "pundit_body_draw": [
+      "{home}想用控球把比赛压住，{away}则把防线收得很窄。平局的关键不在射门数，而在双方都没有把最后一次传球送进禁区。",
+      "从站位看，{home}和{away}都在防对方的身后球。中场一旦有人敢向前一步，比赛就会不一样；但直到终场，这一步都没人迈出去。",
+      "{venue}的这场平局像一面镜子：{home}有推进，{away}有反击，两边都缺一个能改变节奏的人。{hero}已经是少数能把球带进危险区域的人。",
+      "定位球是这场平局最接近进球的时刻。双方的二点球保护都不算差，但在最后一脚上，谁都没有给出足够强的说服力。",
+      "平局不等于没有内容。{home}的无球跑动和{away}的收缩都完成了各自任务，只是禁区里那次决定性的触球始终没有出现。"
+    ],
+    "pundit_close": [
+      "下一轮会很关键。如果{loser}还是这样踢，讨论会继续升级。",
+      "{winner}不能只满足于这一场，真正的考验是能否把这种强度保持下去。",
+      "这场比赛的录像会出现在很多教练的剪辑室里，尤其是{loser}的防守片段。",
+      "足球世界从不缺少下一场，问题在于谁能带着答案走出来。",
+      "对{winner}来说，这是一场好的胜利；对{loser}来说，这是一份需要认真对待的警告。"
+    ],
+    "pundit_close_draw": [
+      "平局之后，{home}和{away}都还有功课。下一次交手，谁先解决禁区前的最后一传，谁就能把这种僵局变成三分。",
+      "对{home}来说，这场平局像没做完的作业；对{away}来说，则是一次可以接受但不够痛快的止血。",
+      "如果下一场还是这样的节奏，{home}的球迷很快会失去耐心，{away}也不能总靠防线撑住。",
+      "平局不会让任何一方真正满意。真正的答案，在下一场比赛里。"
+    ],
+    "round_headline": [
+      "第{round}轮观察：{top_team}领跑，{bottom_team}继续沉底",
+      "{league}第{round}轮：比分写下剧情，积分榜开始说话",
+      "第{round}轮综述：{biggest_win}，积分榜又变了",
+      "本轮{league}：{winner_count}场分出胜负，{draw_count}场平局",
+      "第{round}轮：{top_team}稳住榜首，{bottom_team}压力山大",
+      "这一轮，{league}把剧情全写在了比分里"
+    ],
+    "round_lead": [
+      "{league}第{round}轮结束，积分榜在几场关键比赛之后重新洗牌。{top_team}继续占据榜首，{bottom_team}则还在底部挣扎。",
+      "本轮{league}出现了{winner_count}场胜负和{draw_count}场平局。最大的比分来自{biggest_win}，而最让人意外的结果，可能出现在{upset}。",
+      "第{round}轮的战火熄灭，有人拿走三分，有人只带走问题。{top_team}仍在榜首，{bottom_team}的处境没有改善。",
+      "这一轮的关键词是变化：{top_team}守住位置，追赶者却没有全部跟上。",
+      "第{round}轮的{league}，有绝杀、有冷门，也有让人昏昏欲睡的平局。"
+    ],
+    "round_body": [
+      "{biggest_win}打出了本轮最悬殊的比分，{biggest_score}的结果让积分榜上的净胜球也开始变得重要。",
+      "另外一边，{bottom_team}仍然没有找到赢球的办法。保级战不会等到春天才开始，现在每一场都是六分战。",
+      "{top_team}继续领跑，但身后的球队没有全部掉队。榜首优势目前是{top_gap}分，这个数字并不安全。",
+      "本轮出现的{games}场比赛中，有{winner_count}场分出胜负、{draw_count}场平局，共打进{goals}球。",
+      "下一轮的对阵很快就会到来。对{top_team}来说，考验不是能否踢得漂亮，而是能否在状态一般的时候继续拿分。",
+      "从争冠到保级，这一轮把{league}的层次感展现得很清楚。真正的考验，是谁能在接下来的密集赛程里少犯错。"
+    ],
+    "round_note": [
+      "积分榜不会说谎，但也不会给出答案。下一轮见分晓。",
+      "赛季很长，但每一个周末都可能改变最后的排名。",
+      "本轮之后，{league}的悬念并没有减少，反而更多了。",
+      "强队掉链子，弱队拼命，这才是联赛。",
+      "下一轮快点来吧，等不及了。",
+      "积分榜一看，格局还是那个格局，但剧情不一样了。"
+    ],
+    "press_question": [
+      "首先，请评价一下今天的比赛。",
+      "{hero}今天表现很突出，你怎么看他的发挥？",
+      "球队今天遇到的最大困难是什么？",
+      "比分变化之后，你的调整思路是什么？",
+      "这场结果会如何影响球队接下来的目标？",
+      "你想对来到现场的球迷说什么？",
+      "关于首发和换人，你的决定是否有冒险？",
+      "对手的战术给你制造了哪些麻烦？",
+      "接下来的赛程很密集，轮换会如何进行？",
+      "更衣室现在是什么气氛？",
+      "如果让你重来一次，你会做出不同的选择吗？",
+      "这场比赛最重要的三分、一分或失望，你会怎么总结？"
+    ],
+    "press_answer_win": [
+      "赢球当然重要，但我更满意球员在比赛中的反应。",
+      "我们做了该做的事，但离我想要的标准还有距离。",
+      "这不是一场完美的比赛，但结果能给我们信心。",
+      "三分属于球员，也属于一直支持我们的球迷。",
+      "我会享受今晚，但从明天开始，我们只想着下一场。"
+    ],
+    "press_answer_loss": [
+      "责任在我，球员已经尽力了。",
+      "我们必须在训练场上解决今天暴露的问题。",
+      "没有时间难过，下一场比赛很快就会到来。",
+      "对手比我们更想要这个结果，这就是差距。",
+      "我不愿意用裁判或运气来掩盖自己的问题。"
+    ],
+    "press_answer_draw": [
+      "一分可以接受，但我们的目标显然不只是平局。",
+      "我们创造了机会，却没有杀死比赛。",
+      "结果公平吗？我觉得双方都有理由不满意。",
+      "球队需要更冷静，尤其是在最后三十米。",
+      "这场比赛会让我们更清楚自己还缺什么。"
+    ],
+    "press_answer_hero": [
+      "他做了我们要求的事情，而且做得很好。",
+      "他的表现配得上称赞，但团队才是最重要的。",
+      "我为他高兴，他最近训练一直很努力。",
+      "他还有进步空间，今天只是开始。",
+      "他今天帮助了球队，这就够了。"
+    ],
+    "press_answer_next": [
+      "我们会恢复、分析，然后准备下一场。",
+      "轮换是必须的，但每一场我们都会全力争胜。",
+      "现在只想让球员好好休息，明天再说。",
+      "下一场是新的机会，也是新的压力。",
+      "我们不会因为这一场就被抬高或击垮。"
+    ],
+    "press_answer_fans": [
+      "我理解他们的情绪，他们有权要求更多。",
+      "谢谢他们一直站在球队身后。",
+      "我们会在球场上回应，而不是在发布会上。",
+      "他们的声音我们听见了。"
+    ],
+    "press_answer_tactics": [
+      "对手的压迫给我们制造了麻烦，我们后来找到了出口。",
+      "我们调整了中场的站位，让球更快进入前场。",
+      "比赛计划没有完全奏效，这是教练组要复盘的地方。",
+      "我们知道对手会怎么踢，但知道和做到是两回事。"
+    ],
+    "press_title_win": [
+      "{team}发布会：主帅谈{hero}和胜利背后的冷静",
+      "{team}赢球之后：主帅拒绝把三分当成终点",
+      "赛后发布会：{team}主帅称赞球员，也提醒球队别飘"
+    ],
+    "press_title_loss": [
+      "{team}发布会：主帅承担责任，并直面质疑",
+      "{team}输球之后：主帅说问题不只是运气",
+      "赛后发布会：{team}主帅要求球队马上反弹"
+    ],
+    "press_title_draw": [
+      "{team}发布会：主帅遗憾机会没被转化",
+      "{team}战平之后：主帅说一分不解渴",
+      "赛后发布会：{team}主帅谈平局与最后三十米"
+    ]
+  }
+}
