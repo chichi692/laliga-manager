@@ -8,6 +8,9 @@
 
 **分享 / 下载链接：<https://github.com/chichi692/laliga-manager/releases/latest>**
 
+- 推荐直接转发完整软件包：[FiveLeaguesManager-v1.1.0-win64.zip](https://github.com/chichi692/laliga-manager/releases/download/v1.1.0/FiveLeaguesManager-v1.1.0-win64.zip)（约 0.4 MB，包含 exe、中文说明和快捷方式，不含任何玩家存档）
+- 只下载单文件程序：[FiveLeaguesManager.exe](https://github.com/chichi692/laliga-manager/releases/download/v1.1.0/FiveLeaguesManager.exe)
+
 [GitHub Release v1.1.0](https://github.com/chichi692/laliga-manager/releases/tag/v1.1.0) 提供下载；本地构建产物是 `release/FiveLeaguesManager.exe`。它是一个**不套浏览器、不用 Web 框架**的原生桌面版：
 C# WinForms + GDI+ 自绘界面，比赛引擎、96 队数据、五大联赛新闻语料和存档全部在一个约 1.3 MB 的 exe 里。
 
