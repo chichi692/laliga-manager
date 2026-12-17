@@ -1,0 +1,113 @@
+﻿version=1.1.0
+teams=196
+players=4346
+corpus=outlets:30/pundits:20/clubs:96/rivalries:37/fan:60/banks:122/templates:589
+account=测试主帅 backupFallback=ok invalidSalt=ok corrupt=protected
+settings=persist/fallback ok
+dataLocation=resolve/copy/backup/auto/apply ok
+contracts=4346
+realContracts=11 generatedContracts=4335
+youth=3 level=1
+wageBudget=236
+transfer=多纳鲁马 fee=125.2
+renew=姆巴佩 拒绝了续约
+sale=已出售 埃斯皮：€18.2M
+loan=道曼 fee=7.6
+saleOffer=已出售 科纳特 至 比利亚雷亚尔：€51.7M
+promote=Sergio Fernández 已升入一线队
+fans=65
+budgetShift=ok
+sponsor=已签下 北辰能源，固定赞助费 €11.0M
+board=董事会批准追加预算 €29.0M。
+playerTalk=你表扬了 多纳鲁马，他的士气提升了。
+scout=Matheus Souza prospect=Vinícius Rocha
+reloadSquad=25
+contractMigration=ok injuryDateMigration=ok formMigration=ok
+storage=saveFallback/backupProtect/slotFallback/deleteOk
+loanGuard target=道曼 fee=7.6
+deadSale=rejected
+renewDoesNotShorten=ok
+aiTransferReplay=ok movedTo=sevilla
+exploitGuards targetConfidence=60 repeatTalk=blocked reloadYouth=unchanged counterDead=blocked counterFull=blocked
+roundDates=38 first=2026-08-15
+round1=2026-08-15
+fixtures=380 rounds=38
+midweekRounds=5 rescheduled=46 tightestRest=3 (第 11 轮 2026-10-31 real-madrid)
+newsroomR1=reports:10 fans:10 press:1 sampleComments:5 quotes:3 headline=塞尔塔 0-1 巴列卡诺：一场胜利，两种心情
+intlAfterR4=254 own=4 pending=True
+championPoints=87
+avgGoals=2.77
+champion=皇家马德里
+assists=229 yellow=245 cleanSheets=20 aiTransfers=4 unhappy=1109 transferRequests=2 news=600
+relegation=ok league=laliga2
+fit CB->ST=0.52
+cupReplay=ok rounds=1
+cupFormat laliga n=20 prelim=4 byes=12 champion=atletico
+europeQual laliga teams=36 allTier1=true
+cupFormat bundesliga n=18 prelim=2 byes=14 champion=leipzig
+europeQual bundesliga teams=36 allTier1=true
+cupFormat ligue1 n=18 prelim=2 byes=14 champion=paris-fc
+europeQual ligue1 teams=36 allTier1=true
+calendar34 bundesliga lastRound=2027-04-21 cupFinal=2027-05-08 europeFinal=2027-05-22
+calendar34 ligue1 lastRound=2027-04-14 cupFinal=2027-05-01 europeFinal=2027-05-15
+competitionRest bundesliga tightest=3 (bayern 2026-11-04 -> 2026-11-07)
+competitionRest laliga tightest=3 (real-madrid 2026-10-28 -> 2026-10-31)
+newsSemantics leagueDraw=ok cupReplay=ok penaltyWinner=皇马 pk=4-3 uclPk=5-4
+plDecemberRounds=6 boxingDay=True
+plShortRest=138 tightest=3 moved=48 firstNote=改期 · 周五（欧战）
+readiness fresh=1.000 rusty=0.748 tired=0.773
+sharpness rest=28.0 intense=84.0
+decisionsPerMatch=1-2 types=4 (var,tired,shot,card)
+goalPacing matches=20 goals=3.20 duplicateMinute=0 threeIn5=1
+promiseKept trust=42->54
+promiseBroken trust=54->36 broken=1
+benchedLevel=3 level=经纪人放话 jumps=0
+comfort pressure=80->64
+teamUnhappyCount=ok local=0 global=1
+lineupFallback outfieldInjury gks=1 count=11 distinct=11
+lineupFallback keeperInjury gks=1 count=11
+suspensionAfterRound=可用
+injuryDates until=2026-09-12 days=21 cap=82 fitness=82 stillOutAfterRound=true
+appearances out=0->1 in=0->1 appeared=12 started=11
+fanBlock moved=True complete=True played=380 totalRounds=39
+fanCrisis=ok position=20 objective=4 fan=60->55
+streakWin6=ok offers=2 milestone=6
+streakLoss8=sacked confidence=20 milestone=8 reason=连续失利导致董事会失去信任
+formEurope=欧冠 outcome=W offers=2
+formCup=国内杯赛 outcome=W offers=2
+matchOrder=联赛第1轮->欧冠联赛阶段第 1 轮->联赛第4轮
+dayEvents=34 days=17 multiEventDays=7 optionEvents=15 range=2026-08-16..2026-09-28 cursor=2026-10-01 round=6
+boardPromise=kept confidence=65->67
+scoutAccuracy trust80=0.78 trust20=0.66
+aiRelations player=利瓦科维奇 level=1
+formAutoScroll=False
+Label {X=1120,Y=798,Width=250,Height=42}
+Control {X=232,Y=68,Width=1166,Height=796}
+  StartView {X=0,Y=0,Width=1166,Height=796}
+lineupBatch=changed=2 panelOpen=True slot=1
+europeMatchday=8 knockout=23 europeFinished=True
+matchOrderGuard=ok
+cupStage=3 cupFinished=False
+rebuildFitness=55
+multiLineup=preChanges=2 duplicates=0
+resetLineup=changes=0 duplicates=0 xi=11 bench=14
+decisionShot=shot
+injuredWithFiveSubs=opened=True canClose=True closed=True forced=False
+modalPause=paused=True stopped=True resumed=True
+multiSubs=subs=2 panelOpen=True done=2
+timerMinute=75
+newsDetail=2026|西甲|1|real-madrid|barcelona|2026-08-15:比赛 total=65
+uiMatchRound=1
+intlScreensRound=4 own=4 pending=True
+dayEvents=26 multiDays=5
+afterLeague phase=season next=国内杯赛 · 8 强
+seasonWrap cupFinished=True europeFinished=True
+seasonEndRound=38
+seasonGate cupFinished=True europeFinished=True
+nextSeason=2027
+aiYouth=376 aiSponsors=195 aiBudgets=196
+uiScale=1.20 contentWidth=1166->1170 shellHit=settings contentHit=scale-2
+mainScreens=63
+firedScreen=ok confidence=12 date=2026-08-15 navigationBlocked=True
+screens=64
+RESULT=OK

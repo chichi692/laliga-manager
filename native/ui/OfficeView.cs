@@ -100,7 +100,7 @@ namespace FiveLeagues
             Theme.Text(g, "董事会备忘", Theme.FB(10.0f), Theme.Ink, x + 22, infoY + 18);
             int lineY = infoY + 50;
             Theme.Text(g, "· 赛季目标：" + App.Save.Objective + "。完成目标会追加预算。", Theme.F(8.2f), Theme.Muted, x + 22, lineY);
-            Theme.Text(g, "· 连续输球会降低信心，信心过低可能被解雇。", Theme.F(8.2f), Theme.Muted, x + 22, lineY + 26);
+            Theme.Text(g, "· 连续输球会降低信心；信心跌破 20 会被董事会当场解雇。", Theme.F(8.2f), Theme.Muted, x + 22, lineY + 26);
             Theme.Text(g, "· 追加预算/工资帽每个赛季各能申请一次。", Theme.F(8.2f), Theme.Muted, x + 22, lineY + 52);
             Theme.Text(g, "· 球迷支持影响主场氛围和门票收入。", Theme.F(8.2f), Theme.Muted, x + 22, lineY + 78);
             ContentHeight = Math.Max(ContentHeight, infoY + 220);

@@ -1,6 +1,6 @@
 {
   "name": "laliga-manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "五大联赛经理 — 数据、比赛引擎、浏览器界面与 Windows 原生版",

@@ -1,16 +1,26 @@
 # 五大联赛经理 · 交接状态
 
-- 版本：**v1.0.0**（首个公开版本；发布前内部构建号为 v2.13.0.0，原生版，C# WinForms）
-- 发布物：`release/FiveLeaguesManager.exe`（单文件约 1.2 MB，已恢复主入口）
+- 版本：**v1.1.0**（赛事顺序、跨赛事连胜连败、真实日期伤病和董事会下课流程；原生版，C# WinForms）
+- 发布物：`release/FiveLeaguesManager.exe`（单文件约 1.3 MB）
+- 分享/下载页：https://github.com/chichi692/laliga-manager/releases/latest
 - 仓库：https://github.com/chichi692/laliga-manager
-- 发布页：https://github.com/chichi692/laliga-manager/releases/tag/v1.0.0
-- 发布说明：[docs/releases/v1.0.0.md](docs/releases/v1.0.0.md)
+- 发布页：https://github.com/chichi692/laliga-manager/releases/tag/v1.1.0
+- 发布说明：[docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 - 源码：`native/`
-- 自测：`--selftest`，63 张截图，RESULT=OK
-- 存档版本：`SaveGame.Version = 4`（旧档会自动迁移；新闻字段做了向后兼容补全）
+- 自测：`--selftest`，64 张截图，RESULT=OK
+- 存档版本：`SaveGame.Version = 5`（旧档会自动迁移；伤病日期、跨赛事战绩和解雇字段向后兼容）
 - 诊断：`--calendar` `--balance` `--decisions` `--goals` `--relations` `--life`
 
-> 版本号说明：1.0.0 是首个公开发布版本；本文件下方的 2.x 编号是发布前内部开发构建号，保留用于审计追踪。
+> 版本号说明：1.0.0 是首个公开发布版本，1.1.0 是当前公开版本；本文件下方的 2.x 编号是 1.0.0 发布前的内部开发构建号，保留用于审计追踪。
+
+## v1.1.0 变更摘要
+
+- 联赛、国内杯赛和欧冠按日期统一排序；主页、比赛中心、杯赛/欧冠页面和快速模拟都先进行最早一场，三项赛事全部结束才进入赛季总结
+- 连胜连败改为跨赛事统计（杯赛、欧冠计入）；新增四/五/六连胜、四/五/六连败和持续连败事件
+- 联赛 8 轮后，球队深陷降级区且明显低于赛季目标时，球迷围堵大巴并把下一场联赛延期到赛季末（与三连败共用每季一次额度）
+- 伤病改为真实日期恢复；伤愈复出后的体能封顶 90/86/82/78（缺阵 7/14/21/28 天）
+- 董事会信心降到 20 或以下立即解雇；新增下课界面，只能寻找新工作或退出，读档保留已解雇状态
+- 自测新增跨赛事排序、徽章/按钮守卫、球迷危机、连胜连败与下课、缺阵日期与复出体能等回归项
 
 ## 构建
 

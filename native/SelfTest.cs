@@ -195,6 +195,9 @@ namespace FiveLeagues
                 TestAbsenceAging(log);
                 TestMatchAppearances(log);
                 TestFanBlockPostponement(log);
+                TestFanCrisis(log);
+                TestStreaksAndSacking(log);
+                TestMatchOrder(log);
                 TestLeagueLife(log);
                 RunScreens(world, outputDir, log);
                 Trace(tracePath, "screens");
@@ -266,7 +269,7 @@ namespace FiveLeagues
                             home.Id == save.TeamId ? save.Lineup : null,
                             away.Id == save.TeamId ? save.Lineup : null);
                         Career.SimulateRound(world, save, result, fixture);
-                        foreach (string id in save.Injuries.Keys)
+                        foreach (string id in save.InjuryUntil.Keys)
                         {
                             Player ip = world.Player(id);
                             if (ip != null && ip.TeamId == save.TeamId) injured.Add(id);
@@ -575,9 +578,10 @@ namespace FiveLeagues
                     away.Id == save.TeamId ? save.Tactics : Career.AiTactics(away, seed + 17), seed,
                     home.Id == save.TeamId ? save.Lineup : null,
                     away.Id == save.TeamId ? save.Lineup : null);
-                // 强制主队输球，制造三连败。
+                // 强制主队输球，制造三连败；本测试只验证延期，避免被新的董事会解雇流程中断。
                 if (fixture.HomeId == save.TeamId) { result.HomeGoals = 0; result.AwayGoals = 1; }
                 else { result.HomeGoals = 1; result.AwayGoals = 0; }
+                save.Confidence = 100;
                 Career.SimulateRound(world, save, result, fixture);
                 if (save.Fixtures.Any(f => f.Round > 38)) moved = true;
             }
@@ -588,6 +592,173 @@ namespace FiveLeagues
                 throw new Exception("延期后赛季没有完成，剩余 " + save.Fixtures.Count(f => !f.Played) + " 场");
             if (save.Fixtures.Count(f => f.Played) != 380) throw new Exception("延期后比赛总数异常");
         }
+        /// <summary>豪门长期深陷降级区会触发球迷堵大巴。</summary>
+        private static void TestFanCrisis(StringBuilder log)
+        {
+            World world = Data.LoadWorld();
+            SaveGame save = Career.NewCareer(world, "pl", "man-united");
+            if (save.ObjectiveRank > 6) throw new Exception("曼联赛季目标异常，无法验证豪门危机：" + save.ObjectiveRank);
+            int fansBefore = save.FanSupport;
+            for (int round = 1; round <= 8; round++)
+            {
+                foreach (Fixture fixture in save.Fixtures.Where(f => f.Round == round))
+                {
+                    fixture.Played = true;
+                    if (fixture.Involves(save.TeamId))
+                    {
+                        bool home = fixture.HomeId == save.TeamId;
+                        fixture.HomeGoals = home ? 0 : 1;
+                        fixture.AwayGoals = home ? 1 : 0;
+                    }
+                    else
+                    {
+                        fixture.HomeGoals = 0;
+                        fixture.AwayGoals = 0;
+                    }
+                }
+            }
+            save.CurrentRound = 8;
+            int position = Career.UserPosition(world, save);
+            if (position < 18) throw new Exception("测试没有把曼联放到降级区：" + position);
+            bool hasNext = Career.NextUserFixture(save) != null;
+            bool triggered = ClubEngine.CheckFanCrisis(world, save);
+            if (!triggered) throw new Exception("曼联跌入降级区后没有触发球迷堵大巴：position=" + position +
+                " objective=" + save.ObjectiveRank + " season=" + save.Season +
+                " fanBlock=" + save.FanBlockSeason + " round=" + save.CurrentRound + " next=" + hasNext);
+            if (save.FanBlockSeason != save.Season) throw new Exception("球迷危机没有记录赛季");
+            if (!save.Fixtures.Any(f => f.Involves(save.TeamId) && f.Postponed))
+                throw new Exception("球迷危机没有延期下一场联赛");
+            if (save.FanSupport != Math.Max(0, fansBefore - 5))
+                throw new Exception("球迷危机支持度变化异常：" + fansBefore + "->" + save.FanSupport);
+            if (!save.Messages.Any(m => m.Subject == "球迷围堵球队大巴，比赛延期"))
+                throw new Exception("球迷危机没有生成收件箱事件");
+            log.AppendLine("fanCrisis=ok position=" + position + " objective=" + save.ObjectiveRank +
+                " fan=" + fansBefore + "->" + save.FanSupport);
+        }
+
+        /// <summary>下一场正式比赛按日期在联赛、杯赛、欧冠之间排序。</summary>
+        private static void TestMatchOrder(StringBuilder log)
+        {
+            World world = Data.LoadWorld();
+            SaveGame save = Career.NewCareer(world, "laliga", "real-madrid");
+            UserMatchInfo first = Career.NextUserMatch(world, save);
+            if (first == null || !first.IsLeague || first.Fixture == null || first.Fixture.Round != 1)
+                throw new Exception("赛季开始时下一场不是联赛第 1 轮");
+            for (int i = 0; i < 3; i++)
+            {
+                Fixture fixture = Career.NextUserFixture(save);
+                if (fixture == null) throw new Exception("找不到下一场联赛");
+                MatchResultData result = PlayQuickForTest(world, save, fixture);
+                Career.SimulateRound(world, save, result, fixture);
+            }
+            UserMatchInfo europe = Career.NextUserMatch(world, save);
+            if (europe == null || !europe.IsEurope)
+                throw new Exception("联赛第 3 轮之后下一场不是欧冠：" + (europe != null ? europe.Competition + " " + europe.Date : "none"));
+            MatchResultData euroResult = PlayQuickForTest(world, save, europe.Fixture);
+            EuropeEngine.ApplyUserResult(world, save, europe.Fixture, euroResult);
+            UserMatchInfo next = Career.NextUserMatch(world, save);
+            if (next == null || !next.IsLeague || next.Fixture.Round != 4)
+                throw new Exception("欧冠结束后下一场不是联赛第 4 轮：" +
+                    (next != null ? next.Competition + " " + next.Stage : "none"));
+            log.AppendLine("matchOrder=联赛第1轮->欧冠" + europe.Stage + "->联赛第4轮");
+        }
+
+        /// <summary>跨赛事连胜/连败事件、更多连败事件与董事会解雇。</summary>
+        private static void TestStreaksAndSacking(StringBuilder log)
+        {
+            World world = Data.LoadWorld();
+
+            SaveGame wins = Career.NewCareer(world, "laliga", "real-madrid");
+            string[] winComps = { "联赛", "国内杯赛", "欧冠", "联赛", "国内杯赛", "欧冠" };
+            for (int i = 0; i < winComps.Length; i++)
+                ProcessFakeMatch(world, wins, winComps[i], "测试第 " + (i + 1) + " 场",
+                    "2026-09-0" + (i + 1), 2, 0);
+            if (ClubEngine.CurrentStreak(wins, "W") != 6) throw new Exception("跨赛事连胜计数错误：" + ClubEngine.CurrentStreak(wins, "W"));
+            if (wins.FormResults.Select(r => r.Competition).Distinct().Count() < 3)
+                throw new Exception("战绩链没有覆盖联赛、杯赛和欧冠");
+            if (wins.SponsorOffers.Count == 0) throw new Exception("跨赛事三连胜没有触发赞助报价");
+            if (wins.WinStreakMilestone != 6) throw new Exception("连胜里程碑异常：" + wins.WinStreakMilestone);
+            foreach (string subject in new string[] { "四连胜：董事会公开表扬", "五连胜：看台气氛升温", "六连胜：董事会提高评价" })
+                if (!wins.Messages.Any(m => m.Subject == subject))
+                    throw new Exception("缺少连胜事件：" + subject);
+            log.AppendLine("streakWin6=ok offers=" + wins.SponsorOffers.Count + " milestone=" + wins.WinStreakMilestone);
+
+            SaveGame losses = Career.NewCareer(world, "laliga", "real-madrid");
+            for (int i = 0; i < 8; i++)
+                ProcessFakeMatch(world, losses, i % 2 == 0 ? "国内杯赛" : "欧冠", "测试第 " + (i + 1) + " 场",
+                    "2026-09-0" + (i + 1), 0, 1);
+            if (!losses.Sacked) throw new Exception("连续 8 场失利后董事会没有解雇");
+            if (losses.Phase != "sacked") throw new Exception("解雇后阶段异常：" + losses.Phase);
+            if (losses.LossStreakMilestone < 8) throw new Exception("连败里程碑没有推进：" + losses.LossStreakMilestone);
+            foreach (string subject in new string[] {
+                "三连败：董事会发出警告", "四连败：董事会召开紧急会议", "五连败：看台要求回应",
+                "六连败：董事会最后通牒", "董事会决定与你解约" })
+                if (!losses.Messages.Any(m => m.Subject == subject))
+                    throw new Exception("缺少连败事件：" + subject);
+            if (!losses.Messages.Any(m => m.Subject.StartsWith("连败不止：")))
+                throw new Exception("缺少 7 连败及以后的持续连败事件");
+            Storage.Save(losses);
+            SaveGame firedReload = Storage.Load();
+            if (firedReload == null || !firedReload.Sacked || firedReload.SackedReason != losses.SackedReason)
+                throw new Exception("解雇状态没有从存档恢复");
+            log.AppendLine("streakLoss8=sacked confidence=" + losses.Confidence +
+                " milestone=" + losses.LossStreakMilestone + " reason=" + losses.SackedReason);
+
+            SaveGame euro = Career.NewCareer(world, "laliga", "real-madrid");
+            ProcessFakeMatch(world, euro, "联赛", "第 10 轮", "2026-10-03", 2, 0);
+            ProcessFakeMatch(world, euro, "联赛", "第 11 轮", "2026-10-10", 2, 0);
+            Fixture euroFixture = EuropeEngine.UserFixture(world, euro);
+            if (euroFixture == null) throw new Exception("欧冠赛程里没有找到玩家比赛");
+            MatchResultData euroResult = PlayQuickForTest(world, euro, euroFixture);
+            euroResult.Events.Clear();
+            bool euroHome = euroFixture.HomeId == euro.TeamId;
+            euroResult.HomeGoals = euroHome ? 2 : 0;
+            euroResult.AwayGoals = euroHome ? 0 : 2;
+            EuropeEngine.ApplyUserResult(world, euro, euroFixture, euroResult);
+            if (euro.FormResults.Count == 0 || euro.FormResults[0].Competition != "欧冠")
+                throw new Exception("欧冠结果没有进入战绩链");
+            if (euro.SponsorOffers.Count == 0) throw new Exception("联赛两胜加欧冠一胜没有触发三连胜");
+            log.AppendLine("formEurope=" + euro.FormResults[0].Competition + " outcome=" + euro.FormResults[0].Outcome +
+                " offers=" + euro.SponsorOffers.Count);
+
+            SaveGame cup = Career.NewCareer(world, "laliga", "real-madrid");
+            ProcessFakeMatch(world, cup, "联赛", "第 10 轮", "2026-10-03", 2, 0);
+            ProcessFakeMatch(world, cup, "联赛", "第 11 轮", "2026-10-10", 2, 0);
+            Fixture cupFixture = CupEngine.UserFixture(world, cup);
+            if (cupFixture == null) throw new Exception("杯赛赛程里没有找到玩家比赛");
+            MatchResultData cupResult = PlayQuickForTest(world, cup, cupFixture);
+            cupResult.Events.Clear();
+            bool cupHome = cupFixture.HomeId == cup.TeamId;
+            cupResult.HomeGoals = cupHome ? 2 : 0;
+            cupResult.AwayGoals = cupHome ? 0 : 2;
+            CupEngine.ApplyUserResult(world, cup, cupFixture, cupResult);
+            if (cup.FormResults.Count == 0 || cup.FormResults[0].Competition != "国内杯赛")
+                throw new Exception("杯赛结果没有进入战绩链");
+            if (cup.SponsorOffers.Count == 0) throw new Exception("联赛两胜加杯赛一胜没有触发三连胜");
+            log.AppendLine("formCup=" + cup.FormResults[0].Competition + " outcome=" + cup.FormResults[0].Outcome +
+                " offers=" + cup.SponsorOffers.Count);
+        }
+
+        private static void ProcessFakeMatch(World world, SaveGame save, string competition, string stage,
+            string date, int goalsFor, int goalsAgainst)
+        {
+            Fixture fixture = new Fixture();
+            fixture.Round = 1;
+            fixture.HomeId = save.TeamId;
+            fixture.AwayId = "barcelona";
+            fixture.HomeGoals = goalsFor;
+            fixture.AwayGoals = goalsAgainst;
+            fixture.Date = date;
+            fixture.Played = true;
+            MatchResultData result = new MatchResultData();
+            result.HomeId = fixture.HomeId;
+            result.AwayId = fixture.AwayId;
+            result.HomeGoals = goalsFor;
+            result.AwayGoals = goalsAgainst;
+            ClubEngine.ProcessUserMatch(world, save, fixture, result, competition, stage,
+                goalsFor > goalsAgainst ? "W" : goalsFor == goalsAgainst ? "D" : "L");
+        }
+
         /// <summary>首发有伤停时按位置补人：不能补出两个门将，也不能重复球员。</summary>
         private static void TestLineupFallback(StringBuilder log)
         {
@@ -599,8 +770,8 @@ namespace FiveLeagues
             Player outfield = xi.FirstOrDefault(p => p.Position == "CB") ?? xi.FirstOrDefault(p => p.Position != "GK");
             if (keeper == null || outfield == null) throw new Exception("测试阵容缺少门将或后卫");
 
-            save.Injuries[outfield.Id] = 2;
-            List<string> replaced = ClubEngine.MatchLineup(save, team, save.Tactics);
+            ClubEngine.ApplyInjury(save, outfield, 14, save.StartDate);
+            List<string> replaced = ClubEngine.MatchLineup(save, team, save.Tactics, save.StartDate);
             int keeperCount = replaced.Count(id => { Player p = world.Player(id); return p != null && p.Position == "GK"; });
             log.AppendLine("lineupFallback outfieldInjury gks=" + keeperCount + " count=" + replaced.Count +
                 " distinct=" + replaced.Distinct().Count());
@@ -608,9 +779,10 @@ namespace FiveLeagues
             if (replaced.Distinct().Count() != replaced.Count) throw new Exception("补位后出现重复球员");
             if (keeperCount != 1) throw new Exception("后卫伤停补位后门将数量异常：" + keeperCount);
 
-            save.Injuries.Remove(outfield.Id);
-            save.Injuries[keeper.Id] = 2;
-            List<string> keeperReplaced = ClubEngine.MatchLineup(save, team, save.Tactics);
+            save.InjuryUntil.Remove(outfield.Id);
+            save.InjuryStart.Remove(outfield.Id);
+            ClubEngine.ApplyInjury(save, keeper, 14, save.StartDate);
+            List<string> keeperReplaced = ClubEngine.MatchLineup(save, team, save.Tactics, save.StartDate);
             int keeperCount2 = keeperReplaced.Count(id => { Player p = world.Player(id); return p != null && p.Position == "GK"; });
             log.AppendLine("lineupFallback keeperInjury gks=" + keeperCount2 + " count=" + keeperReplaced.Count);
             if (keeperReplaced.Contains(keeper.Id)) throw new Exception("伤停门将仍然出现在首发");
@@ -640,16 +812,33 @@ namespace FiveLeagues
             Player injured = world.Player(save.Lineup.First(id => world.Player(id) != null &&
                 world.Player(id).Id != suspended.Id && world.Player(id).Position != "GK"));
             if (injured == null) throw new Exception("找不到伤病测试球员");
-            save.Injuries[injured.Id] = 1;
             Fixture next = Career.NextUserFixture(save);
             if (next == null) throw new Exception("找不到第二场联赛");
+            ClubEngine.ApplyInjury(save, injured, 21, next.Date);
+            DateTime until;
+            if (!DateTime.TryParse(ClubEngine.InjuryUntilText(save, injured.Id), out until))
+                throw new Exception("伤病没有写入真实复出日期");
+            int fitnessAtInjury = ClubEngine.FitnessFor(save, injured);
+            if (fitnessAtInjury > ClubEngine.ReturnFitnessCap(21) || fitnessAtInjury >= 100)
+                throw new Exception("伤愈体能上限没有生效：" + fitnessAtInjury);
+            if (ClubEngine.Available(save, injured, next.Date))
+                throw new Exception("伤病当天仍然可用");
+            if (ClubEngine.Available(save, injured, until.AddDays(-1).ToString("yyyy-MM-dd")))
+                throw new Exception("复出前一天仍然可用");
+            if (!ClubEngine.Available(save, injured, until.ToString("yyyy-MM-dd")))
+                throw new Exception("到复出日期仍不可用");
+            List<string> nextLineup = ClubEngine.MatchLineup(save, team, save.Tactics, next.Date);
+            if (nextLineup.Contains(injured.Id)) throw new Exception("伤停球员仍进入比赛名单");
+
             MatchResultData nextResult = PlayQuickForTest(world, save, next);
-            List<string> nextLineup = next.HomeId == save.TeamId ? nextResult.HomeLineup : nextResult.AwayLineup;
-            if (nextLineup.Contains(injured.Id)) throw new Exception("伤停 1 周的球员仍进入比赛名单");
             Career.SimulateRound(world, save, nextResult, next);
-            log.AppendLine("injuryAfterRound=" + ClubEngine.StatusLabel(save, injured));
-            if (!ClubEngine.Available(save, injured))
-                throw new Exception("伤停 1 周后没有在下一轮恢复：" + ClubEngine.StatusLabel(save, injured));
+            if (ClubEngine.Available(save, injured, until.AddDays(-1).ToString("yyyy-MM-dd")))
+                throw new Exception("伤病仍在按轮次自动恢复，而不是按日期恢复");
+            if (ClubEngine.FitnessFor(save, injured) != fitnessAtInjury)
+                throw new Exception("伤员在恢复期仍然随比赛/替补席恢复体能");
+            log.AppendLine("injuryDates until=" + until.ToString("yyyy-MM-dd") +
+                " days=21 cap=" + ClubEngine.ReturnFitnessCap(21) + " fitness=" + fitnessAtInjury +
+                " stillOutAfterRound=true");
         }
 
         /// <summary>替补登场和红牌球员也必须计入出场与体能结算，不能只看终场 11 人。</summary>
@@ -1333,9 +1522,9 @@ namespace FiveLeagues
                 throw new Exception("工资帽调回转会预算失败：" + shiftBack);
             log.AppendLine("budgetShift=ok");
 
-            save.Results.Insert(0, new ResultRecord { Round = 1, OpponentId = "barcelona", Home = true, GoalsFor = 2, GoalsAgainst = 0 });
-            save.Results.Insert(0, new ResultRecord { Round = 2, OpponentId = "atletico", Home = false, GoalsFor = 2, GoalsAgainst = 1 });
-            save.Results.Insert(0, new ResultRecord { Round = 3, OpponentId = "sevilla", Home = true, GoalsFor = 3, GoalsAgainst = 0 });
+            save.FormResults.Insert(0, new ResultRecord { Round = 1, OpponentId = "barcelona", Home = true, GoalsFor = 2, GoalsAgainst = 0, Competition = "联赛", Stage = "第 1 轮", Outcome = "W" });
+            save.FormResults.Insert(0, new ResultRecord { Round = 2, OpponentId = "atletico", Home = false, GoalsFor = 2, GoalsAgainst = 1, Competition = "联赛", Stage = "第 2 轮", Outcome = "W" });
+            save.FormResults.Insert(0, new ResultRecord { Round = 3, OpponentId = "sevilla", Home = true, GoalsFor = 3, GoalsAgainst = 0, Competition = "欧冠", Stage = "联赛阶段第 1 轮", Outcome = "W" });
             ClubEngine.MaybeSponsorOffer(world, save);
             if (save.SponsorOffers.Count == 0) throw new Exception("三连胜没有触发赞助报价");
             string sponsor = ClubEngine.AcceptSponsor(save, save.SponsorOffers[0].Id);
@@ -1381,12 +1570,25 @@ namespace FiveLeagues
             legacy.Version = 1;
             legacy.Contracts.Clear();
             legacy.Contracts["legacy:test"] = 2099;
+            Player legacyInjured = world.Team("atletico").Players[0];
+            legacy.Injuries[legacyInjured.Id] = 2;
+            legacy.InjuryStart.Clear();
+            legacy.InjuryUntil.Clear();
+            legacy.FormResults.Clear();
+            legacy.CurrentDate = "";
+            legacy.Results.Insert(0, new ResultRecord { Round = 1, OpponentId = "real-madrid", Home = true, GoalsFor = 1, GoalsAgainst = 0 });
             Storage.Save(legacy);
             SaveGame migrated = Storage.Load();
             if (migrated == null) throw new Exception("旧存档读取失败");
-            if (migrated.Version != 4) throw new Exception("存档版本没有升级：" + migrated.Version);
+            if (migrated.Version != 5) throw new Exception("存档版本没有升级：" + migrated.Version);
             if (migrated.Contracts.ContainsKey("legacy:test")) throw new Exception("旧合同没有被清理");
-            log.AppendLine("contractMigration=ok");
+            if (migrated.Injuries.Count != 0) throw new Exception("旧伤病轮次没有迁移并清空");
+            if (!migrated.InjuryUntil.ContainsKey(legacyInjured.Id)) throw new Exception("旧伤病没有迁移为真实日期");
+            if (migrated.FormResults.Count == 0 || migrated.FormResults[0].Competition != "联赛" ||
+                migrated.FormResults[0].Outcome != "W")
+                throw new Exception("旧联赛战绩没有迁移到跨赛事战绩链");
+            if (string.IsNullOrEmpty(migrated.CurrentDate)) throw new Exception("旧档没有初始化当前日期");
+            log.AppendLine("contractMigration=ok injuryDateMigration=ok formMigration=ok");
 
             string oldBase = Storage.BaseRoot;
             Storage.BaseRoot = Path.Combine(outputDir, "storage-users");
@@ -1840,10 +2042,11 @@ namespace FiveLeagues
             int seed = Career.SeedFor(save, fixture.Round, fixture.HomeId, fixture.AwayId);
             Tactics homeTactics = home.Id == save.TeamId ? save.Tactics : Career.AiTactics(home, seed);
             Tactics awayTactics = away.Id == save.TeamId ? save.Tactics : Career.AiTactics(away, seed + 17);
-            return Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home), ClubEngine.PrepareTeam(save, away),
+            return Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home, fixture.Date),
+                ClubEngine.PrepareTeam(save, away, fixture.Date),
                 homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(save, home, homeTactics),
-                ClubEngine.MatchLineup(save, away, awayTactics));
+                ClubEngine.MatchLineup(save, home, homeTactics, fixture.Date),
+                ClubEngine.MatchLineup(save, away, awayTactics, fixture.Date));
         }
 
         /// <summary>平局统计/评论员文案、杯赛重赛提示、点球晋级新闻的语义。</summary>
@@ -2161,7 +2364,7 @@ namespace FiveLeagues
                 Shot(form, Path.Combine(outputDir, "19-office-fans.png"));
 
                 for (int i = 0; i < 3; i++)
-                    form.Save.Results.Insert(0, new ResultRecord { Round = i + 1, OpponentId = "barcelona", Home = true, GoalsFor = 2, GoalsAgainst = 0 });
+                    form.Save.FormResults.Insert(0, new ResultRecord { Round = i + 1, OpponentId = "barcelona", Home = true, GoalsFor = 2, GoalsAgainst = 0, Competition = i == 1 ? "欧冠" : (i == 2 ? "国内杯赛" : "联赛"), Stage = "测试", Outcome = "W" });
                 ClubEngine.MaybeSponsorOffer(form.World, form.Save);
                 form.ShowOffice("sponsor");
                 Pump();
@@ -2247,9 +2450,20 @@ namespace FiveLeagues
                 form.ShowEurope();
                 Pump();
                 Shot(form, Path.Combine(outputDir, "31-europe.png"));
-                form.QuickEuropeMatch();
+                UserMatchInfo orderNext = form.NextMatch();
+                if (orderNext == null || !orderNext.IsLeague)
+                    throw new Exception("赛季开始时下一场不是联赛：" + (orderNext != null ? orderNext.Competition : "none"));
+                form.ShowEuropeMatch();
                 Pump();
-                for (int i = 0; i < 20 && !form.Save.Europe.Finished; i++) form.QuickEuropeMatch();
+                if (form.CurrentView is MatchView)
+                    throw new Exception("欧冠可以跳过更早的联赛开踢");
+                for (int i = 0; i < 20 && !form.Save.Europe.Finished; i++)
+                {
+                    Fixture euroFixture = EuropeEngine.UserFixture(form.World, form.Save);
+                    if (euroFixture == null) break;
+                    MatchResultData euroResult = PlayQuickForTest(form.World, form.Save, euroFixture);
+                    form.ApplyEuropeResult(euroFixture, euroResult);
+                }
                 Pump();
                 form.ShowEurope();
                 Pump();
@@ -2261,7 +2475,17 @@ namespace FiveLeagues
                 form.ShowCup();
                 Pump();
                 Shot(form, Path.Combine(outputDir, "37-cup.png"));
-                form.QuickCupMatch();
+                form.ShowCupMatch();
+                Pump();
+                if (form.CurrentView is MatchView)
+                    throw new Exception("杯赛可以跳过更早的联赛开踢");
+                log.AppendLine("matchOrderGuard=ok");
+                Fixture cupFixture = CupEngine.UserFixture(form.World, form.Save);
+                if (cupFixture != null)
+                {
+                    MatchResultData cupResult = PlayQuickForTest(form.World, form.Save, cupFixture);
+                    form.ApplyCupResult(cupFixture, cupResult);
+                }
                 Pump();
                 log.AppendLine("cupStage=" + form.Save.Cup.Stage + " cupFinished=" + form.Save.Cup.Finished);
 
@@ -2416,7 +2640,7 @@ namespace FiveLeagues
                 Shot(form, Path.Combine(outputDir, "47-board-promises.png"));
 
                 int seasonGuard = 0;
-                while (form.Save.Phase != "finished")
+                while (!Career.SeasonComplete(form.Save))
                 {
                     if (seasonGuard++ > 45)
                         throw new Exception("UI 生涯轮次没有推进 r=" + form.Save.CurrentRound +
@@ -2426,13 +2650,12 @@ namespace FiveLeagues
                     form.QuickPlayCurrentRound();
                 }
                 Pump();
-                Shot(form, Path.Combine(outputDir, "12-season-end.png"));
-                log.AppendLine("seasonEndRound=" + form.Save.CurrentRound +
-                    (form.Save.CurrentRound > 38 ? " (含延期补赛)" : ""));
-                if (!Career.SeasonComplete(form.Save)) throw new Exception("UI 生涯还有未踢完的联赛比赛");
-                if (form.Save.CurrentRound < 38) throw new Exception("UI 生涯没有踢完 38 轮");
-                log.AppendLine("seasonGate cupFinished=" + form.Save.Cup.Finished +
-                    " europeFinished=" + (form.Save.Europe == null ? true : form.Save.Europe.Finished));
+                if (form.Save.Phase == "finished")
+                    throw new Exception("杯赛/欧冠还没结束，赛季被提前标记为 finished");
+                UserMatchInfo afterLeague = form.NextMatch();
+                if (afterLeague == null || !afterLeague.IsCup)
+                    throw new Exception("联赛结束后下一场不是杯赛：" + (afterLeague != null ? afterLeague.Competition : "none"));
+                log.AppendLine("afterLeague phase=" + form.Save.Phase + " next=" + afterLeague.Competition + " · " + afterLeague.Stage);
                 if (!Career.SeasonFullyComplete(form.Save))
                 {
                     form.SimulateRemainingCompetitions();
@@ -2441,6 +2664,15 @@ namespace FiveLeagues
                         " europeFinished=" + (form.Save.Europe == null ? true : form.Save.Europe.Finished));
                 }
                 if (!Career.SeasonFullyComplete(form.Save)) throw new Exception("模拟剩余赛事后赛季仍未全部结束");
+                form.ShowHome();
+                Pump();
+                Shot(form, Path.Combine(outputDir, "12-season-end.png"));
+                log.AppendLine("seasonEndRound=" + form.Save.CurrentRound +
+                    (form.Save.CurrentRound > 38 ? " (含延期补赛)" : ""));
+                if (!Career.SeasonComplete(form.Save)) throw new Exception("UI 生涯还有未踢完的联赛比赛");
+                if (form.Save.CurrentRound < 38) throw new Exception("UI 生涯没有踢完 38 轮");
+                log.AppendLine("seasonGate cupFinished=" + form.Save.Cup.Finished +
+                    " europeFinished=" + (form.Save.Europe == null ? true : form.Save.Europe.Finished));
                 form.StartNextSeason();
                 Pump();
                 Shot(form, Path.Combine(outputDir, "13-new-season.png"));
@@ -2500,8 +2732,37 @@ namespace FiveLeagues
                 Shot(form, Path.Combine(outputDir, "48c-settings-restored.png"));
 
                 form.Close();
-                log.AppendLine("screens=63");
+                log.AppendLine("mainScreens=63");
             }
+
+            SaveGame firedDemo = Career.NewCareer(world, "laliga", "real-madrid");
+            firedDemo.CurrentRound = 12;
+            firedDemo.Confidence = 12;
+            firedDemo.FormResults.Add(new ResultRecord { Round = 12, OpponentId = "barcelona", Home = true, GoalsFor = 0, GoalsAgainst = 1, Competition = "联赛", Stage = "第 12 轮", Outcome = "L" });
+            firedDemo.FormResults.Add(new ResultRecord { Round = 11, OpponentId = "valencia", Home = false, GoalsFor = 0, GoalsAgainst = 2, Competition = "联赛", Stage = "第 11 轮", Outcome = "L" });
+            firedDemo.FormResults.Add(new ResultRecord { Round = 1, OpponentId = "atletico", Home = false, GoalsFor = 1, GoalsAgainst = 1, Competition = "国内杯赛", Stage = "8 强", Outcome = "D" });
+            firedDemo.FormResults.Add(new ResultRecord { Round = 2, OpponentId = "sevilla", Home = true, GoalsFor = 2, GoalsAgainst = 0, Competition = "欧冠", Stage = "联赛阶段第 2 轮", Outcome = "W" });
+            ClubEngine.CheckBoardDismissal(world, firedDemo, "连续失利导致董事会失去信任", firedDemo.CurrentDate);
+            if (!firedDemo.Sacked) throw new Exception("下课测试存档没有进入已解雇状态");
+            using (MainForm firedForm = new MainForm(world, firedDemo))
+            {
+                firedForm.Show();
+                Pump();
+                firedForm.ShowHome();
+                Pump();
+                FiredView firedView = firedForm.CurrentView as FiredView;
+                if (firedView == null) throw new Exception("已解雇存档没有打开下课界面");
+                if (firedView.HitBoundsForTest("fired-restart").IsEmpty)
+                    throw new Exception("下课界面没有重新开始入口");
+                Shot(firedForm, Path.Combine(outputDir, "53-fired.png"));
+                firedForm.Navigate("squad");
+                Pump();
+                if (!(firedForm.CurrentView is FiredView)) throw new Exception("下课以后仍然可以进入球队页面");
+                log.AppendLine("firedScreen=ok confidence=" + firedDemo.Confidence +
+                    " date=" + firedDemo.SackedDate + " navigationBlocked=True");
+                firedForm.Close();
+            }
+            log.AppendLine("screens=64");
         }
 
         private static void DumpControls(Control parent, int depth, StringBuilder log)

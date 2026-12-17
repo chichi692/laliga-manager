@@ -472,11 +472,12 @@ namespace FiveLeagues
         public static SaveGame NewCareer(World world, string leagueId, string teamId)
         {
             SaveGame save = new SaveGame();
-            save.Version = 4;
+            save.Version = 5;
             save.Season = 2026;
             save.LeagueId = leagueId;
             save.TeamId = teamId;
             save.StartDate = LeagueStartDate.ContainsKey(leagueId) ? LeagueStartDate[leagueId] : "2026-08-15";
+            save.CurrentDate = save.StartDate;
             save.Tactics = new Tactics();
             save.Confidence = 60;
             save.FanSupport = 60;
@@ -508,6 +509,9 @@ namespace FiveLeagues
             save.InternationalDuty = new List<InternationalCallup>();
             save.InternationalLines = new List<string>();
             save.Results = new List<ResultRecord>();
+            save.FormResults = new List<ResultRecord>();
+            save.WinStreakMilestone = 0;
+            save.LossStreakMilestone = 0;
             save.SeasonAppearances = new Dictionary<string, int>();
             save.Scorers = new Dictionary<string, int>();
             save.Assists = new Dictionary<string, int>();
@@ -628,6 +632,66 @@ namespace FiveLeagues
                 .OrderBy(f => f.Round).FirstOrDefault();
         }
 
+        /// <summary>
+        /// 玩家真正下一场正式比赛：联赛、国内杯赛、欧冠按日期合并排序。
+        /// 这样杯赛/欧冠不能再绕过更早的联赛，联赛也不能先踢后面的轮次。
+        /// </summary>
+        public static UserMatchInfo NextUserMatch(World world, SaveGame save)
+        {
+            if (world == null || save == null || save.Sacked) return null;
+            UserMatchInfo best = null;
+
+            Fixture league = NextUserFixture(save);
+            if (league != null)
+            {
+                string stage = "第 " + league.Round + " 轮" + (league.Postponed ? " · 补赛" : "");
+                best = MakeUserMatch(save, "联赛", stage, league);
+            }
+
+            Fixture cup = CupEngine.UserFixture(world, save);
+            if (cup != null)
+            {
+                string stage = cup.Round >= 0 && cup.Round < CupEngine.StageNames.Length
+                    ? CupEngine.StageNames[cup.Round] : "杯赛";
+                if (cup.Replay) stage += "重赛";
+                best = EarlierUserMatch(best, MakeUserMatch(save, "国内杯赛", stage, cup));
+            }
+
+            Fixture europe = EuropeEngine.UserFixture(world, save);
+            if (europe != null)
+            {
+                bool leaguePhase = save.Europe != null && save.Europe.Fixtures != null &&
+                    save.Europe.Fixtures.Contains(europe);
+                string stage = leaguePhase ? "联赛阶段第 " + europe.Round + " 轮" : EuropeEngine.StageLabel(europe.Round);
+                best = EarlierUserMatch(best, MakeUserMatch(save, "欧冠", stage, europe));
+            }
+            return best;
+        }
+
+        private static UserMatchInfo MakeUserMatch(SaveGame save, string competition, string stage, Fixture fixture)
+        {
+            UserMatchInfo info = new UserMatchInfo();
+            info.Competition = competition;
+            info.Stage = stage;
+            info.Fixture = fixture;
+            info.Date = FixtureDate(save, fixture).ToString("yyyy-MM-dd");
+            return info;
+        }
+
+        private static UserMatchInfo EarlierUserMatch(UserMatchInfo left, UserMatchInfo right)
+        {
+            if (left == null) return right;
+            if (right == null) return left;
+            DateTime leftDate, rightDate;
+            if (!DateTime.TryParse(left.Date, out leftDate)) leftDate = DateTime.MaxValue;
+            if (!DateTime.TryParse(right.Date, out rightDate)) rightDate = DateTime.MaxValue;
+            if (rightDate < leftDate) return right;
+            if (rightDate > leftDate) return left;
+            int leftOrder = left.IsLeague ? 0 : left.IsCup ? 1 : 2;
+            int rightOrder = right.IsLeague ? 0 : right.IsCup ? 1 : 2;
+            return rightOrder < leftOrder ? right : left;
+        }
+
         public static int TotalRounds(SaveGame save)
         {
             if (save.Fixtures.Count == 0) return 0;
@@ -636,8 +700,10 @@ namespace FiveLeagues
 
         public static string RoundLabel(SaveGame save)
         {
+            if (save.Sacked) return "合同终止";
             int total = TotalRounds(save);
-            if (save.Phase == "finished" || (total > 0 && save.CurrentRound >= total)) return "赛季结束";
+            if (save.Phase == "finished" || SeasonFullyComplete(save)) return "赛季结束";
+            if (total > 0 && save.CurrentRound >= total) return "杯赛/欧冠阶段";
             return "第 " + (save.CurrentRound + 1) + " / " + total + " 轮";
         }
 
@@ -656,6 +722,14 @@ namespace FiveLeagues
             if (save.Cup != null && save.Cup.Active && !save.Cup.Finished) return false;
             if (save.Europe != null && save.Europe.Active && !save.Europe.Finished) return false;
             return true;
+        }
+
+        /// <summary>联赛完成但杯赛/欧冠还没踢完时，赛季不能标记为结束。</summary>
+        public static void RefreshPhase(SaveGame save)
+        {
+            if (save == null || save.Sacked) return;
+            if (SeasonFullyComplete(save)) save.Phase = "finished";
+            else if (save.Phase == "finished") save.Phase = "season";
         }
 
         public static DateTime RoundDate(SaveGame save, int round)
@@ -699,10 +773,11 @@ namespace FiveLeagues
 
         public static void SimulateRound(World world, SaveGame save, MatchResultData userResult, Fixture userFixture)
         {
+            if (save != null && save.Sacked) return;
             int round = userFixture.Round;
             SeasonCalendar.RefreshRound(save, round);
+            ClubEngine.AdvanceDate(save, userFixture.Date);
             InternationalEngine.EndWindow(world, save, round);
-            HashSet<string> injuredBefore = ClubEngine.InjurySnapshot(save);
             HashSet<string> suspendedBefore = ClubEngine.SuspensionSnapshot(save);
             ClubEngine.StartRound(world, save);
             // 可能因为延期/补赛留下更早轮次的未赛场次，这里一并补完。
@@ -718,16 +793,18 @@ namespace FiveLeagues
                 int seed = SeedFor(save, fixture.Round, fixture.HomeId, fixture.AwayId);
                 Tactics homeTactics = AiTactics(home, seed);
                 Tactics awayTactics = AiTactics(away, seed + 17);
-                Team simHome = ClubEngine.PrepareTeam(save, home);
-                Team simAway = ClubEngine.PrepareTeam(save, away);
+                Team simHome = ClubEngine.PrepareTeam(save, home, fixture.Date);
+                Team simAway = ClubEngine.PrepareTeam(save, away, fixture.Date);
                 MatchResultData result = PlayQuick(world, simHome, simAway, homeTactics, awayTactics, seed,
-                    ClubEngine.MatchLineup(save, home, homeTactics),
-                    ClubEngine.MatchLineup(save, away, awayTactics));
+                    ClubEngine.MatchLineup(save, home, homeTactics, fixture.Date),
+                    ClubEngine.MatchLineup(save, away, awayTactics, fixture.Date));
                 ApplyResult(world, save, fixture, result);
             }
-            ClubEngine.AgeRoundAbsences(save, injuredBefore, suspendedBefore);
+            ClubEngine.AgeRoundSuspensions(save, suspendedBefore);
             Newsroom.BuildRoundReview(world, save, round);
             save.CurrentRound = Math.Max(save.CurrentRound, round);
+            ClubEngine.CheckFanCrisis(world, save);
+            RefreshPhase(save);
             ClubEngine.AfterRound(world, save, userResult, userFixture);
             SeasonCalendar.RefreshRound(save, round + 1);
             InternationalEngine.BeginWindow(world, save, round + 1);
@@ -807,25 +884,19 @@ namespace FiveLeagues
                     Home = userHome,
                     GoalsFor = gf,
                     GoalsAgainst = ga,
-                    Date = fixture.Date
+                    Date = fixture.Date,
+                    Competition = "联赛",
+                    Stage = "第 " + fixture.Round + " 轮",
+                    Outcome = gf > ga ? "W" : gf == ga ? "D" : "L"
                 });
                 if (save.Results.Count > 20) save.Results.RemoveAt(save.Results.Count - 1);
-
-                if (gf > ga)
-                {
-                    save.Confidence = Math.Min(100, save.Confidence + 2);
-                    save.Reputation = Math.Min(100, save.Reputation + 1);
-                }
-                else if (gf < ga)
-                {
-                    save.Confidence = Math.Max(0, save.Confidence - 3);
-                }
 
                 string opponent = world.Team(userHome ? fixture.AwayId : fixture.HomeId).Short;
                 string score = gf + "-" + ga;
                 save.News.Insert(0, (userHome ? "主场 " : "客场 ") + score + " " + opponent + " · 第 " + fixture.Round + " 轮");
-                ClubEngine.ApplyMatchAftermath(world, save, fixture, result);
-                ClubEngine.MaybeSponsorOffer(world, save);
+                string outcome = gf > ga ? "W" : gf == ga ? "D" : "L";
+                ClubEngine.ProcessUserMatch(world, save, fixture, result, "联赛",
+                    "第 " + fixture.Round + " 轮", outcome);
                 save.ScoutMissionRound = -1;
                 save.ScoutAdopted = false;
             }
@@ -907,14 +978,18 @@ namespace FiveLeagues
 
         public static bool StartNextSeason(World world, SaveGame save)
         {
+            if (save == null || save.Sacked) return false;
             if (!SeasonFullyComplete(save)) return false;
             int lastPosition = UserPosition(world, save);
             ClubEngine.ProcessSeasonEnd(world, save);
             ApplyPromotionRelegation(world, save);
+            if (ClubEngine.CheckBoardDismissal(world, save, "赛季目标或董事会承诺未达成", save.CurrentDate))
+                return false;
             save.Season++;
             DateTime nextStart = DateTime.Parse(save.RoundDates.Count > 0 ? save.RoundDates[0] : "2026-08-15").AddYears(1);
             nextStart = nextStart.AddDays(-(((int)nextStart.DayOfWeek + 1) % 7));
             save.StartDate = nextStart.ToString("yyyy-MM-dd");
+            save.CurrentDate = save.StartDate;
             save.Budget += 30 + Math.Max(0, 12 - lastPosition) * 3;
             save.FirstSeason = false;
             BuildSeason(world, save);

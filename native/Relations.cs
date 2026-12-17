@@ -142,10 +142,10 @@ namespace FiveLeagues
 
         private static int RecentDefeats(SaveGame save)
         {
-            if (save.Results == null) return 0;
+            if (save.FormResults == null) return 0;
             int defeats = 0;
-            foreach (ResultRecord record in save.Results.Take(3))
-                if (record.GoalsFor < record.GoalsAgainst) defeats++;
+            foreach (ResultRecord record in save.FormResults.Take(3))
+                if (ClubEngine.OutcomeOf(record) == "L") defeats++;
             return defeats;
         }
 

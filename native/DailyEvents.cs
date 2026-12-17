@@ -221,8 +221,8 @@ namespace FiveLeagues
             Team team = world.Team(save.TeamId);
             if (team == null) return null;
             int defeats = 0;
-            foreach (ResultRecord record in (save.Results ?? new List<ResultRecord>()).Take(3))
-                if (record.GoalsFor < record.GoalsAgainst) defeats++;
+            foreach (ResultRecord record in (save.FormResults ?? new List<ResultRecord>()).Take(3))
+                if (ClubEngine.OutcomeOf(record) == "L") defeats++;
             bool hot = defeats >= 2 || save.FanSupport < 48 ||
                 save.Actors.Values.Any(a => a.Level >= 3 && team.Players.Any(p => p.Id == a.Id));
             if (!hot && rng.Next(100) >= 12) return null;
@@ -242,7 +242,8 @@ namespace FiveLeagues
         {
             Team team = world.Team(save.TeamId);
             if (team == null) return null;
-            bool hot = save.Confidence < 58 || save.Results != null && save.Results.Take(2).All(r => r.GoalsFor < r.GoalsAgainst);
+            bool hot = save.Confidence < 58 || save.FormResults != null &&
+                save.FormResults.Take(2).All(r => ClubEngine.OutcomeOf(r) == "L");
             if (!hot && rng.Next(100) >= 8) return null;
             DayEvent ev = NewEvent(save, date, "board", 2, "董事会希望你表态", "");
             ev.Body = "主席约你在走廊里聊了五分钟。他说：" +

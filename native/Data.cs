@@ -226,6 +226,7 @@ namespace FiveLeagues
                 if (save.Fixtures == null) save.Fixtures = new List<Fixture>();
                 if (save.RoundDates == null) save.RoundDates = new List<string>();
                 if (save.Results == null) save.Results = new List<ResultRecord>();
+                if (save.FormResults == null) save.FormResults = new List<ResultRecord>();
                 if (save.Scorers == null) save.Scorers = new Dictionary<string, int>();
                 if (save.Lineup == null) save.Lineup = new List<string>();
                 if (save.News == null) save.News = new List<string>();
@@ -276,7 +277,73 @@ namespace FiveLeagues
                 if (save.Fitness == null) save.Fitness = new Dictionary<string, int>();
                 if (save.Sharpness == null) save.Sharpness = new Dictionary<string, int>();
                 if (save.Injuries == null) save.Injuries = new Dictionary<string, int>();
+                if (save.InjuryStart == null) save.InjuryStart = new Dictionary<string, string>();
+                if (save.InjuryUntil == null) save.InjuryUntil = new Dictionary<string, string>();
                 if (save.Suspensions == null) save.Suspensions = new Dictionary<string, int>();
+
+                // v5：跨赛事战绩链、真实日期伤病、董事会下课状态。
+                // 旧档的“伤停 N 轮”按当前轮次换算成预计复出日期，然后统一走日期制。
+                if (save.Version < 5)
+                {
+                    DateTime referenceDate;
+                    if (!DateTime.TryParse(save.CurrentDate, out referenceDate) &&
+                        !DateTime.TryParse(save.StartDate, out referenceDate))
+                        referenceDate = new DateTime(2026, 8, 15);
+                    if (save.RoundDates != null && save.RoundDates.Count > 0)
+                    {
+                        int index = Math.Max(1, Math.Min(save.RoundDates.Count, save.CurrentRound));
+                        DateTime roundDate;
+                        if (DateTime.TryParse(save.RoundDates[index - 1], out roundDate) && roundDate > referenceDate)
+                            referenceDate = roundDate;
+                    }
+                    if (string.IsNullOrEmpty(save.CurrentDate))
+                        save.CurrentDate = referenceDate.ToString("yyyy-MM-dd");
+                    foreach (KeyValuePair<string, int> pair in save.Injuries)
+                    {
+                        if (pair.Value <= 0) continue;
+                        save.InjuryStart[pair.Key] = referenceDate.ToString("yyyy-MM-dd");
+                        save.InjuryUntil[pair.Key] = referenceDate.AddDays(pair.Value * 7).ToString("yyyy-MM-dd");
+                    }
+                    save.Injuries.Clear();
+
+                    if (save.FormResults.Count == 0 && save.Results.Count > 0)
+                    {
+                        foreach (ResultRecord result in save.Results)
+                        {
+                            if (result == null) continue;
+                            ResultRecord record = new ResultRecord();
+                            record.Round = result.Round;
+                            record.OpponentId = result.OpponentId;
+                            record.Home = result.Home;
+                            record.GoalsFor = result.GoalsFor;
+                            record.GoalsAgainst = result.GoalsAgainst;
+                            record.Date = result.Date;
+                            record.Competition = "联赛";
+                            record.Stage = result.Round > 0 ? "第 " + result.Round + " 轮" : "";
+                            record.Outcome = result.GoalsFor > result.GoalsAgainst ? "W" :
+                                result.GoalsFor == result.GoalsAgainst ? "D" : "L";
+                            save.FormResults.Add(record);
+                        }
+                    }
+
+                    save.WinStreakMilestone = ClubEngine.CurrentStreak(save, "W");
+                    save.LossStreakMilestone = ClubEngine.CurrentStreak(save, "L");
+                    save.Version = 5;
+                }
+                if (string.IsNullOrEmpty(save.CurrentDate))
+                {
+                    DateTime fallbackDate;
+                    if (!DateTime.TryParse(save.StartDate, out fallbackDate))
+                        fallbackDate = new DateTime(2026, 8, 15);
+                    if (save.RoundDates != null && save.RoundDates.Count > 0 && save.CurrentRound > 0)
+                    {
+                        int index = Math.Min(save.RoundDates.Count, save.CurrentRound);
+                        DateTime roundDate;
+                        if (DateTime.TryParse(save.RoundDates[index - 1], out roundDate))
+                            fallbackDate = roundDate;
+                    }
+                    save.CurrentDate = fallbackDate.ToString("yyyy-MM-dd");
+                }
                 if (save.Appearances == null) save.Appearances = new Dictionary<string, int>();
                 if (save.SeasonAppearances == null) save.SeasonAppearances = new Dictionary<string, int>();
                 if (save.PlayerEdits == null) save.PlayerEdits = new Dictionary<string, Attributes>();
@@ -374,6 +441,7 @@ namespace FiveLeagues
                     foreach (Fixture replay in save.Cup.Replays)
                         if (replay.Note == null) replay.Note = "";
                 }
+                Career.RefreshPhase(save);
                 return save;
             }
             catch

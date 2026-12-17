@@ -28,10 +28,11 @@ namespace FiveLeagues
                 subtitle = "赛季已经结束，董事会正在等待你的总结。";
             else
             {
-                Fixture next = Career.NextUserFixture(App.Save);
+                UserMatchInfo next = App.NextMatch();
                 subtitle = next == null ? "赛季进入尾声。" :
-                    "第 " + next.Round + " 轮 · " + TextUtil.DateLong(Career.FixtureDate(App.Save, next)) + " · 对手 " +
-                    World.Team(next.HomeId == team.Id ? next.AwayId : next.HomeId).Name;
+                    next.Competition + " · " + next.Stage + " · " +
+                    TextUtil.DateLong(Career.FixtureDate(App.Save, next.Fixture)) + " · 对手 " +
+                    World.Team(next.Fixture.HomeId == team.Id ? next.Fixture.AwayId : next.Fixture.HomeId).Name;
             }
             Theme.Text(g, subtitle, Theme.F(9.2f), Theme.Muted, pad, 108);
 
@@ -52,11 +53,12 @@ namespace FiveLeagues
 
         private void RenderNextMatch(Graphics g, int x, int y, int width, int height, Team team)
         {
-            Fixture fixture = Career.NextUserFixture(App.Save);
+            UserMatchInfo next = App.NextMatch();
+            Fixture fixture = next != null ? next.Fixture : null;
             Rectangle card = new Rectangle(x, y, width, height);
             Theme.Card(g, card, 15);
 
-            if (fixture == null)
+            if (next == null)
             {
                 Theme.Text(g, "赛季结束", Theme.FB(16f), Theme.Ink, x + 24, y + 28);
                 Theme.Text(g, "所有比赛都已经完成。", Theme.F(9f), Theme.Muted, x + 24, y + 58);
@@ -68,14 +70,17 @@ namespace FiveLeagues
             using (SolidBrush accent = new SolidBrush(team.PrimaryColor))
                 g.FillRectangle(accent, card.X, card.Y + 18, 4, card.Height - 36);
 
-            Theme.Text(g, "NEXT MATCH · 第 " + fixture.Round + " 轮" + (fixture.Postponed ? " · 补赛" : ""),
+            Theme.Text(g, "NEXT MATCH · " + next.Competition + " · " + next.Stage,
                 Theme.FB(8.2f), fixture.Postponed ? Theme.Red : Theme.Gold, x + 24, y + 20);
             Theme.Text(g, fixture.Postponed ? "球迷事件后延期" : home ? "主场作战" : "客场挑战",
                 Theme.F(8.6f), fixture.Postponed ? Theme.Red : Theme.Muted, x + 24, y + 40);
-            bool scouted = App.Save.ScoutMissionRound == fixture.Round;
-            Rectangle scout = new Rectangle(x + width - 142, y + 18, 118, 30);
-            Theme.Button(g, scout, scouted ? "分析组已派出" : "派分析组", false, Hover("scout-send"), !scouted && App.Save.Budget >= 2);
-            AddHit("scout-send", scout, delegate { if (!scouted) App.SendScout(); });
+            if (next.IsLeague)
+            {
+                bool scouted = App.Save.ScoutMissionRound == fixture.Round;
+                Rectangle scout = new Rectangle(x + width - 142, y + 18, 118, 30);
+                Theme.Button(g, scout, scouted ? "分析组已派出" : "派分析组", false, Hover("scout-send"), !scouted && App.Save.Budget >= 2);
+                AddHit("scout-send", scout, delegate { if (!scouted) App.SendScout(); });
+            }
 
             int centerX = x + width / 2;
             Rectangle homeShield = new Rectangle(centerX - 226, y + 68, 62, 62);
@@ -96,12 +101,12 @@ namespace FiveLeagues
                 Theme.F(7.8f), Theme.Dim, new Rectangle(centerX - 160, y + 178, 320, 22));
 
             Rectangle play = new Rectangle(x + 24, y + height - 62, 150, 42);
-            Theme.Button(g, play, "进入比赛", true, Hover("play"), true);
+            Theme.Button(g, play, next.IsCup ? "进入杯赛" : next.IsEurope ? "进入欧冠" : "进入比赛", true, Hover("play"), true);
             AddHit("play", play, delegate { App.ShowMatch(); });
 
             Rectangle quick = new Rectangle(x + 184, y + height - 62, 120, 42);
             Theme.Button(g, quick, "快速模拟", false, Hover("quick"), true);
-            AddHit("quick", quick, delegate { App.QuickPlayCurrentRound(); });
+            AddHit("quick", quick, delegate { App.QuickPlayNextMatch(); });
 
             List<InternationalCallup> duty = InternationalEngine.Duty(App.Save);
             if (duty.Count > 0)
@@ -263,11 +268,12 @@ namespace FiveLeagues
 
             Theme.Divider(g, x + 20, y + height - 54, x + width - 20);
             Theme.Text(g, "下一场", Theme.F(7.4f), Theme.Dim, x + 20, y + height - 40);
-            Fixture next = Career.NextUserFixture(App.Save);
+            UserMatchInfo next = App.NextMatch();
             if (next != null)
             {
-                Team opponent = World.Team(next.HomeId == App.Save.TeamId ? next.AwayId : next.HomeId);
-                Theme.Text(g, (next.HomeId == App.Save.TeamId ? "主场 vs " : "客场 @ ") + opponent.Short,
+                Team opponent = World.Team(next.Fixture.HomeId == App.Save.TeamId ? next.Fixture.AwayId : next.Fixture.HomeId);
+                Theme.Text(g, TextUtil.Short(next.Competition + " · " +
+                    (next.Fixture.HomeId == App.Save.TeamId ? "主场 vs " : "客场 @ ") + opponent.Short, 24),
                     Theme.FB(8.4f), Theme.Ink, x + 70, y + height - 41);
             }
         }
@@ -318,14 +324,17 @@ namespace FiveLeagues
             Theme.Card(g, summary, 15);
             Theme.Text(g, "本赛季回顾", Theme.FB(10.5f), Theme.Ink, summary.X + 22, summary.Y + 20);
             int y = summary.Y + 56;
-            foreach (ResultRecord result in App.Save.Results.Take(6))
+            foreach (ResultRecord result in App.Save.FormResults.Take(6))
             {
                 Team opponent = World.Team(result.OpponentId);
                 string score = result.GoalsFor + " - " + result.GoalsAgainst;
-                Color color = result.GoalsFor > result.GoalsAgainst ? Theme.Green : result.GoalsFor == result.GoalsAgainst ? Theme.Gold : Theme.Red;
-                Theme.Text(g, "第 " + result.Round + " 轮", Theme.F(8.0f), Theme.Dim, summary.X + 22, y);
-                Theme.Text(g, (result.Home ? "主场 vs " : "客场 @ ") + opponent.Short, Theme.F(8.8f), Theme.Muted, summary.X + 90, y);
-                Theme.Text(g, score, Theme.FB(9.2f), color, summary.X + 300, y);
+                string outcome = ClubEngine.OutcomeOf(result);
+                Color color = outcome == "W" ? Theme.Green : outcome == "D" ? Theme.Gold : Theme.Red;
+                string label = result.Competition == "联赛" ? "第 " + result.Round + " 轮" :
+                    result.Competition + (string.IsNullOrEmpty(result.Stage) ? "" : " · " + result.Stage);
+                Theme.Text(g, TextUtil.Short(label, 18), Theme.F(8.0f), Theme.Dim, summary.X + 22, y);
+                Theme.Text(g, (result.Home ? "主场 vs " : "客场 @ ") + opponent.Short, Theme.F(8.8f), Theme.Muted, summary.X + 180, y);
+                Theme.Text(g, score, Theme.FB(9.2f), color, summary.X + 410, y);
                 y += 30;
             }
         }

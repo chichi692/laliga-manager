@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -118,11 +118,13 @@ namespace FiveLeagues
 
             // 教练组信任：战绩 + 是否采纳分析组建议（后者在比赛界面单独结算）。
             int delta = 0;
-            if (save.Results != null && save.Results.Count > 0)
+            if (save.FormResults != null && save.FormResults.Count > 0)
             {
-                ResultRecord last = save.Results[0];
-                delta += last.GoalsFor > last.GoalsAgainst ? 1 : last.GoalsFor == last.GoalsAgainst ? 0 : -2;
-                if (save.Results.Count >= 3 && save.Results.Take(3).All(r => r.GoalsFor < r.GoalsAgainst)) delta -= 2;
+                ResultRecord last = save.FormResults[0];
+                string outcome = ClubEngine.OutcomeOf(last);
+                delta += outcome == "W" ? 1 : outcome == "D" ? 0 : -2;
+                if (save.FormResults.Count >= 3 &&
+                    save.FormResults.Take(3).All(r => ClubEngine.OutcomeOf(r) == "L")) delta -= 2;
             }
             if (delta != 0) AdjustCoachTrust(save, delta);
 

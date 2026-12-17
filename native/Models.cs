@@ -354,6 +354,24 @@ namespace FiveLeagues
         public int GoalsFor;
         public int GoalsAgainst;
         public string Date;
+        /// <summary>联赛 / 国内杯赛 / 欧冠。</summary>
+        public string Competition = "联赛";
+        /// <summary>联赛轮次、杯赛阶段或欧冠阶段的可读名称。</summary>
+        public string Stage = "";
+        /// <summary>W / D / L；淘汰赛点球晋级按最终晋级结果记录。</summary>
+        public string Outcome = "";
+    }
+
+    /// <summary>跨赛事比赛入口使用的下一场比赛描述。</summary>
+    public class UserMatchInfo
+    {
+        public string Competition = "";
+        public string Stage = "";
+        public string Date = "";
+        public Fixture Fixture;
+        public bool IsLeague { get { return Competition == "联赛"; } }
+        public bool IsCup { get { return Competition == "国内杯赛"; } }
+        public bool IsEurope { get { return Competition == "欧冠"; } }
     }
 
     public class SaveGame
@@ -363,9 +381,12 @@ namespace FiveLeagues
         public string LeagueId;
         public string TeamId;
         public string StartDate;
+        public string CurrentDate = "";
         public List<string> RoundDates = new List<string>();
         public List<Fixture> Fixtures = new List<Fixture>();
         public List<ResultRecord> Results = new List<ResultRecord>();
+        /// <summary>跨联赛、杯赛和欧冠的最近战绩，用于连胜/连败、状态和触发事件。</summary>
+        public List<ResultRecord> FormResults = new List<ResultRecord>();
         public Dictionary<string, int> Scorers = new Dictionary<string, int>();
         public Dictionary<string, int> Assists = new Dictionary<string, int>();
         public Dictionary<string, int> YellowCards = new Dictionary<string, int>();
@@ -394,6 +415,9 @@ namespace FiveLeagues
         /// <summary>比赛状态（0-100）：训练和比赛维持，长期只休息会生锈。</summary>
         public Dictionary<string, int> Sharpness = new Dictionary<string, int>();
         public Dictionary<string, int> Injuries = new Dictionary<string, int>();
+        /// <summary>伤病开始日期与预计复出日期；恢复按真实日历日判断。</summary>
+        public Dictionary<string, string> InjuryStart = new Dictionary<string, string>();
+        public Dictionary<string, string> InjuryUntil = new Dictionary<string, string>();
         public Dictionary<string, int> Suspensions = new Dictionary<string, int>();
         public Dictionary<string, int> Appearances = new Dictionary<string, int>();
         /// <summary>本赛季出场数（赛季开始清空，用于青训承诺等赛季内统计）。</summary>
@@ -427,6 +451,13 @@ namespace FiveLeagues
         public int WageRequestUsedSeason = 0;
         public int FanDayRound = -99;
         public int FanBlockSeason = 0;
+        public int WinStreakMilestone = 0;
+        public int LossStreakMilestone = 0;
+        public bool Sacked;
+        public string SackedReason = "";
+        public int SackedSeason;
+        public int SackedRound;
+        public string SackedDate = "";
         public int ScoutMissionRound = -1;
         public string ScoutOpponent = "";
         public string ScoutAdvice = "";

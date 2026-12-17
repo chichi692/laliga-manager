@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -110,15 +110,17 @@ namespace FiveLeagues
                 return;
             }
             Team opponent = World.Team(next.HomeId == App.Save.TeamId ? next.AwayId : next.HomeId);
+            UserMatchInfo overall = App.NextMatch();
+            bool canPlay = overall != null && overall.IsCup && overall.Fixture == next;
             Theme.Text(g, CupEngine.StageNames[next.Round] + (next.Replay ? " · 重赛" : "") + " · " + next.Date +
                 (string.IsNullOrEmpty(next.Note) ? "" : " · " + next.Note), Theme.F(7.8f), Theme.Dim, x + 20, y + 42);
             Theme.Text(g, (next.HomeId == App.Save.TeamId ? "主场 vs " : "客场 @ ") + opponent.Short, Theme.FB(12f), Theme.Ink, x + 20, y + 66);
             Rectangle play = new Rectangle(x + width - 300, y + 52, 130, 40);
-            Theme.Button(g, play, "进入杯赛", true, Hover("cup-play"), true);
-            AddHit("cup-play", play, delegate { App.ShowCupMatch(); });
+            Theme.Button(g, play, canPlay ? "进入杯赛" : "等待更早比赛", true, canPlay && Hover("cup-play"), canPlay);
+            if (canPlay) AddHit("cup-play", play, delegate { App.ShowCupMatch(); });
             Rectangle quick = new Rectangle(x + width - 160, y + 52, 130, 40);
-            Theme.Button(g, quick, "快速模拟", false, Hover("cup-quick"), true);
-            AddHit("cup-quick", quick, delegate { App.QuickCupMatch(); });
+            Theme.Button(g, quick, "快速模拟", false, canPlay && Hover("cup-quick"), canPlay);
+            if (canPlay) AddHit("cup-quick", quick, delegate { App.QuickCupMatch(); });
         }
     }
 }

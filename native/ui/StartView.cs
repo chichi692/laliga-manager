@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -37,7 +37,8 @@ namespace FiveLeagues
             Theme.Text(g, "选择你的球队", Theme.FB(26f), Theme.Ink, pad, 52);
             Theme.Text(g, "从 96 支球队里挑一支，开始一个完整赛季。每个决定都会有代价。", Theme.F(9.4f), Theme.Muted, pad, 116);
 
-            if (App.HasSave)
+            bool sacked = App.Save != null && App.Save.Sacked;
+            if (App.HasSave && !sacked)
             {
                 Rectangle resume = new Rectangle(W - 236, 40, 200, 46);
                 bool hover = Hover("resume");
@@ -48,6 +49,11 @@ namespace FiveLeagues
                 if (saved != null)
                     Theme.Text(g, "上次执教：" + saved.Name + " · 第 " + (App.Save.CurrentRound + 1) + " 轮",
                         Theme.F(8.0f), Theme.Muted, W - 236, 94);
+            }
+            else if (sacked)
+            {
+                Theme.Text(g, "上一段生涯已被董事会解雇。选择新球队重新开始。",
+                    Theme.F(8.6f), Theme.Red, W - 430, 52);
             }
 
             DrawLeagueTabs(g, W, 156);
@@ -183,7 +189,7 @@ namespace FiveLeagues
             Theme.Button(g, start, "开始执教 " + team.Short, true, Hover("start"), true);
             AddHit("start", start, delegate { App.StartCareer(team); });
 
-            if (App.Save != null && App.Save.TeamId == team.Id)
+            if (App.Save != null && App.Save.TeamId == team.Id && !App.Save.Sacked)
             {
                 Rectangle resume = new Rectangle(x + 22, buttonY - 46, width - 44, 34);
                 Theme.Button(g, resume, "回到当前生涯", false, Hover("resume-here"), true);

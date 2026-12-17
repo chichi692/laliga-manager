@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -131,6 +131,8 @@ namespace FiveLeagues
             {
                 bool home = next.HomeId == App.Save.TeamId;
                 Team opponent = World.Team(home ? next.AwayId : next.HomeId);
+                UserMatchInfo overall = App.NextMatch();
+                bool canPlay = overall != null && overall.IsEurope && overall.Fixture == next;
                 string stage = App.Save.Europe.Knockout.Contains(next) ? EuropeEngine.StageLabel(next.Round) : "联赛阶段第 " + next.Round + " 轮";
                 Theme.Text(g, stage + " · " + next.Date, Theme.F(7.8f), Theme.Dim, x + 20, y + 44);
                 Theme.Shield(g, new Rectangle(x + 20, y + 68, 46, 46), home ? World.Team(App.Save.TeamId).PrimaryColor : opponent.PrimaryColor,
@@ -138,11 +140,11 @@ namespace FiveLeagues
                 Theme.Text(g, (home ? "主场 vs " : "客场 @ ") + opponent.Short, Theme.FB(12f), Theme.Ink, x + 78, y + 74);
                 Theme.Text(g, home ? "主场" : "客场", Theme.F(7.6f), Theme.Muted, x + 78, y + 96);
                 Rectangle play = new Rectangle(x + 20, y + 132, width - 40, 40);
-                Theme.Button(g, play, "进入欧冠比赛", true, Hover("europe-play"), true);
-                AddHit("europe-play", play, delegate { App.ShowEuropeMatch(); });
+                Theme.Button(g, play, canPlay ? "进入欧冠比赛" : "等待更早比赛", true, canPlay && Hover("europe-play"), canPlay);
+                if (canPlay) AddHit("europe-play", play, delegate { App.ShowEuropeMatch(); });
                 Rectangle quick = new Rectangle(x + 20, y + 178, width - 40, 28);
-                Theme.Button(g, quick, "快速模拟本轮", false, Hover("europe-quick"), true);
-                AddHit("europe-quick", quick, delegate { App.QuickEuropeMatch(); });
+                Theme.Button(g, quick, "快速模拟本轮", false, canPlay && Hover("europe-quick"), canPlay);
+                if (canPlay) AddHit("europe-quick", quick, delegate { App.QuickEuropeMatch(); });
             }
 
             Rectangle info = new Rectangle(x, y + 238, width, 180);

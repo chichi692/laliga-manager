@@ -98,17 +98,17 @@ namespace FiveLeagues
             Tactics homeTactics = home.Id == app.Save.TeamId ? app.Save.Tactics.Clone() : Career.AiTactics(home, seed);
             Tactics awayTactics = away.Id == app.Save.TeamId ? app.Save.Tactics.Clone() : Career.AiTactics(away, seed + 17);
 
-            List<string> homeLineup = ClubEngine.MatchLineup(app.Save, home, homeTactics);
-            List<string> awayLineup = ClubEngine.MatchLineup(app.Save, away, awayTactics);
+            List<string> homeLineup = ClubEngine.MatchLineup(app.Save, home, homeTactics, fixture.Date);
+            List<string> awayLineup = ClubEngine.MatchLineup(app.Save, away, awayTactics, fixture.Date);
 
-            Team simHome = ClubEngine.PrepareTeam(app.Save, home);
-            Team simAway = ClubEngine.PrepareTeam(app.Save, away);
+            Team simHome = ClubEngine.PrepareTeam(app.Save, home, fixture.Date);
+            Team simAway = ClubEngine.PrepareTeam(app.Save, away, fixture.Date);
             match = new MatchState(simHome, simAway, homeTactics, awayTactics, homeLineup, awayLineup, seed, true, app.Save.TeamId, app.Save.FanSupport);
             InitializeMatchFitness();
             match.Weather = Career.WeatherFor(fixture.Round, fixture.HomeId);
             match.Referee = Career.RefereeFor(fixture.Round, fixture.HomeId);
             match.ControlledMorale = app.Save.Morale;
-            if (app.Save.ScoutMissionRound == fixture.Round && app.Save.ScoutAdopted)
+            if (!cupMatch && !europeMatch && app.Save.ScoutMissionRound == fixture.Round && app.Save.ScoutAdopted)
                 match.ControlledBoost = app.Save.ScoutCorrect ? 1.05 : 0.97;
             match.ControlledBoost *= FamiliarityBoost();
             preNews = ClubEngine.PreMatchHeadline(app.World, app.Save, fixture);
@@ -329,11 +329,15 @@ namespace FiveLeagues
             showFulltime = true;
             phase = "fulltime";
             postNews = ClubEngine.PostMatchHeadline(World, App.Save, fixture, data);
-            if (App.Save.ScoutMissionRound == fixture.Round && App.Save.ScoutAdopted && !App.Save.ScoutCorrect)
+            if (!cupMatch && !europeMatch && App.Save.ScoutMissionRound == fixture.Round &&
+                App.Save.ScoutAdopted && !App.Save.ScoutCorrect)
                 postNews += " 赛前分析组的方案被证明是误导，球队为此付出了代价。";
             if (!string.IsNullOrEmpty(postNews)) App.Save.News.Insert(0, postNews);
-            App.Save.ScoutMissionRound = -1;
-            App.Save.ScoutAdopted = false;
+            if (!cupMatch && !europeMatch)
+            {
+                App.Save.ScoutMissionRound = -1;
+                App.Save.ScoutAdopted = false;
+            }
             if (cupMatch) App.ApplyCupResult(fixture, data);
             else if (europeMatch) App.ApplyEuropeResult(fixture, data);
             else App.ApplyMatchResult(fixture, data);
@@ -380,7 +384,7 @@ namespace FiveLeagues
 
         public void OpenScoutReportForTest()
         {
-            if (App.Save.ScoutMissionRound == fixture.Round) showScoutReport = true;
+            if (!cupMatch && !europeMatch && App.Save.ScoutMissionRound == fixture.Round) showScoutReport = true;
         }
 
         public void OpenLineupConfirmForTest()
@@ -673,7 +677,7 @@ namespace FiveLeagues
             Rectangle instructionButton = new Rectangle(x + width - 210, y + 14, 84, 30);
             Theme.Button(g, instructionButton, "针对性", false, Hover("pre-instruction"), instruction.Length == 0);
             AddHit("pre-instruction", instructionButton, delegate { showInstructions = true; });
-            if (App.Save.ScoutMissionRound == fixture.Round)
+            if (!cupMatch && !europeMatch && App.Save.ScoutMissionRound == fixture.Round)
             {
                 Rectangle report = new Rectangle(x + width - 120, y + 14, 100, 30);
                 Theme.Button(g, report, App.Save.ScoutAdopted ? "已采纳" : "赛前分析", false, Hover("scout-report"), true);
@@ -1312,16 +1316,16 @@ namespace FiveLeagues
         {
             Tactics homeTactics = home.Id == App.Save.TeamId ? App.Save.Tactics.Clone() : Career.AiTactics(home, initialSeed);
             Tactics awayTactics = away.Id == App.Save.TeamId ? App.Save.Tactics.Clone() : Career.AiTactics(away, initialSeed + 17);
-            List<string> homeLineup = ClubEngine.MatchLineup(App.Save, home, homeTactics);
-            List<string> awayLineup = ClubEngine.MatchLineup(App.Save, away, awayTactics);
-            Team simHome = ClubEngine.PrepareTeam(App.Save, home);
-            Team simAway = ClubEngine.PrepareTeam(App.Save, away);
+            List<string> homeLineup = ClubEngine.MatchLineup(App.Save, home, homeTactics, fixture.Date);
+            List<string> awayLineup = ClubEngine.MatchLineup(App.Save, away, awayTactics, fixture.Date);
+            Team simHome = ClubEngine.PrepareTeam(App.Save, home, fixture.Date);
+            Team simAway = ClubEngine.PrepareTeam(App.Save, away, fixture.Date);
             match = new MatchState(simHome, simAway, homeTactics, awayTactics, homeLineup, awayLineup, initialSeed, true, App.Save.TeamId, App.Save.FanSupport);
             InitializeMatchFitness();
             match.Weather = Career.WeatherFor(fixture.Round, fixture.HomeId);
             match.Referee = Career.RefereeFor(fixture.Round, fixture.HomeId);
             match.ControlledMorale = App.Save.Morale;
-            if (App.Save.ScoutMissionRound == fixture.Round && App.Save.ScoutAdopted)
+            if (!cupMatch && !europeMatch && App.Save.ScoutMissionRound == fixture.Round && App.Save.ScoutAdopted)
                 match.ControlledBoost = (App.Save.ScoutCorrect ? 1.05 : 0.97) * FamiliarityBoost();
             else match.ControlledBoost = FamiliarityBoost();
             if (instruction.Length > 0) match.ApplyInstruction(App.Save.TeamId, instruction);
@@ -1422,7 +1426,7 @@ namespace FiveLeagues
                 int fitness = ClubEngine.FitnessFor(App.Save, player);
                 totalFitness += fitness;
                 if (fitness < 60) low++;
-                if (!ClubEngine.Available(App.Save, player)) unavailable++;
+                if (!ClubEngine.Available(App.Save, player, fixture.Date)) unavailable++;
             }
             int average = side.XI.Count == 0 ? 0 : totalFitness / side.XI.Count;
             Theme.Text(g, "阵型 " + side.Tactics.Formation + " · 平均体能 " + average + " / 100" +
@@ -1440,8 +1444,8 @@ namespace FiveLeagues
                 int fitness = ClubEngine.FitnessFor(App.Save, player);
                 Theme.Text(g, "体能 " + fitness, Theme.F(8.0f), fitness < 60 ? Theme.Red : Theme.Muted, x + 300, rowY + 1);
                 Theme.Text(g, player.Position + " · 能力 " + player.Overall, Theme.F(7.4f), Theme.Dim, x + 390, rowY + 2);
-                if (!ClubEngine.Available(App.Save, player))
-                    Theme.Text(g, ClubEngine.StatusLabel(App.Save, player), Theme.F(7.4f), Theme.Red, x + 520, rowY + 2);
+                if (!ClubEngine.Available(App.Save, player, fixture.Date))
+                    Theme.Text(g, ClubEngine.StatusLabel(App.Save, player, fixture.Date), Theme.F(7.4f), Theme.Red, x + 520, rowY + 2);
                 rowY += 28;
             }
 
@@ -1700,7 +1704,11 @@ namespace FiveLeagues
                 Theme.Text(g, best.TeamId == home.Id ? home.Short : away.Short, Theme.F(7.8f), Theme.Muted, x + 74, y + 322);
             }
 
-            Theme.Text(g, cupMatch ? (CupEngine.NeedsReplay(fixture) ? "平局，杯赛将择日重赛（客场）。" : "杯赛结果已写入淘汰赛。") : europeMatch ? "比赛已计入欧冠联赛阶段积分榜。" : "比赛已计入积分榜。", Theme.F(8.0f), Theme.Dim, x + 28, y + 366);
+            if (App.Save.Sacked)
+                Theme.Text(g, "董事会已经决定解除你的职务。点击下方按钮接受解雇结果。",
+                    Theme.F(9.0f), Theme.Red, x + 28, y + 366);
+            else
+                Theme.Text(g, cupMatch ? (CupEngine.NeedsReplay(fixture) ? "平局，杯赛将择日重赛（客场）。" : "杯赛结果已写入淘汰赛。") : europeMatch ? "比赛已计入欧冠联赛阶段积分榜。" : "比赛已计入积分榜。", Theme.F(8.0f), Theme.Dim, x + 28, y + 366);
             Theme.Text(g, "媒体：" + TextUtil.Short(postNews, 58), Theme.F(7.6f), Theme.Muted, x + 28, y + 386);
             Theme.Text(g, TextUtil.Short(postFan, 58), Theme.F(7.6f), Theme.Muted, x + 28, y + 404);
             Theme.Text(g, TextUtil.Short(postPundit, 58), Theme.F(7.6f), Theme.Muted, x + 28, y + 422);
@@ -1708,16 +1716,19 @@ namespace FiveLeagues
                 Theme.Text(g, TextUtil.Short(postRival, 58), Theme.F(7.6f), Theme.Dim, x + 28, y + 440);
 
             Rectangle homeButton = new Rectangle(x + 28, y + height - 72, 170, 44);
-            Theme.Button(g, homeButton, "返回主页", true, Hover("full-home"), true);
-            AddHit("full-home", homeButton, delegate { App.ShowHome(); }, true);
+            Theme.Button(g, homeButton, App.Save.Sacked ? "接受解雇" : "返回主页", true, Hover("full-home"), true);
+            AddHit("full-home", homeButton, delegate { if (App.Save.Sacked) App.ShowFired(); else App.ShowHome(); }, true);
 
-            Rectangle tableButton = new Rectangle(x + 210, y + height - 72, 140, 44);
-            Theme.Button(g, tableButton, "查看积分榜", false, Hover("full-table"), true);
-            AddHit("full-table", tableButton, delegate { App.ShowTable(); }, true);
+            if (!App.Save.Sacked)
+            {
+                Rectangle tableButton = new Rectangle(x + 210, y + height - 72, 140, 44);
+                Theme.Button(g, tableButton, "查看积分榜", false, Hover("full-table"), true);
+                AddHit("full-table", tableButton, delegate { App.ShowTable(); }, true);
 
-            Rectangle newsButton = new Rectangle(x + 362, y + height - 72, 140, 44);
-            Theme.Button(g, newsButton, "查看新闻", false, Hover("full-news"), true);
-            AddHit("full-news", newsButton, delegate { App.ShowNews(); }, true);
+                Rectangle newsButton = new Rectangle(x + 362, y + height - 72, 140, 44);
+                Theme.Button(g, newsButton, "查看新闻", false, Hover("full-news"), true);
+                AddHit("full-news", newsButton, delegate { App.ShowNews(); }, true);
+            }
 
             Theme.Text(g, "存档已自动保存", Theme.F(7.4f), Theme.Dim, x + width - 130, y + height - 54);
         }

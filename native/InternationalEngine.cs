@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -107,7 +107,7 @@ namespace FiveLeagues
                     {
                         string line = player.Name + " 入选" + callup.Nation + "国家队，窗口内出场 " + minutes + " 分钟" +
                             (goals > 0 ? "，打进 " + goals + " 球" : "") + "。";
-                        if (injuryWeeks > 0) line += " 国家队比赛中受伤，预计缺阵 " + injuryWeeks + " 轮。";
+                        if (injuryWeeks > 0) line += " 国家队比赛中受伤，预计缺阵约 " + injuryWeeks + " 周。";
                         save.InternationalLines.Add(line);
                     }
                     taken++;
@@ -165,9 +165,7 @@ namespace FiveLeagues
                 if (callup.InjuryWeeks > 0)
                 {
                     injured++;
-                    int existing;
-                    save.Injuries.TryGetValue(player.Id, out existing);
-                    save.Injuries[player.Id] = Math.Max(callup.InjuryWeeks, existing);
+                    ClubEngine.ApplyInjury(save, player, callup.InjuryWeeks * 7, save.CurrentDate);
                 }
             }
 

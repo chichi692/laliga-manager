@@ -121,7 +121,8 @@ namespace FiveLeagues
             ClubEngine.ApplyMatchLoad(save, world.Team(fixture.AwayId), result.AwayAppeared, result, fixture.AwayId, fixture.AwayId == save.TeamId, fixture.Date);
             bool needsReplay = NeedsReplay(fixture);
             // 半决赛/决赛和重赛要在新闻生成前完成加时、点球，平局新闻不能先写“各取一分”。
-            if (!needsReplay) WinnerId(world, save, fixture);
+            string winner = null;
+            if (!needsReplay) winner = WinnerId(world, save, fixture);
             Newsroom.BuildMatchFeed(world, save, fixture, result, "国内杯赛");
 
             Fixture ownReplay = null;
@@ -137,7 +138,7 @@ namespace FiveLeagues
             }
             else
             {
-                string winner = WinnerId(world, save, fixture);
+                if (winner == null) winner = WinnerId(world, save, fixture);
                 if (winner != save.TeamId)
                 {
                     save.Cup.UserAlive = false;
@@ -153,6 +154,11 @@ namespace FiveLeagues
 
             Advance(world, save);
             if (!save.Cup.UserAlive && !save.Cup.Finished) SimulateToEnd(world, save);
+
+            string stage = fixture.Round >= 0 && fixture.Round < StageNames.Length ? StageNames[fixture.Round] : "杯赛";
+            if (fixture.Replay) stage += "重赛";
+            string outcome = needsReplay ? "D" : (winner == save.TeamId ? "W" : "L");
+            ClubEngine.ProcessUserMatch(world, save, fixture, result, "国内杯赛", stage, outcome);
         }
 
         /// <summary>这一场打完是否还需要重赛。</summary>
@@ -205,10 +211,11 @@ namespace FiveLeagues
             int seed = Career.SeedFor(save, 900 + tie.Round + (tie.Replay ? 50 : 0), tie.HomeId, tie.AwayId);
             Tactics homeTactics = Career.AiTactics(home, seed);
             Tactics awayTactics = Career.AiTactics(away, seed + 17);
-            MatchResultData result = Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home), ClubEngine.PrepareTeam(save, away),
+            MatchResultData result = Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home, tie.Date),
+                ClubEngine.PrepareTeam(save, away, tie.Date),
                 homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(save, home, homeTactics),
-                ClubEngine.MatchLineup(save, away, awayTactics));
+                ClubEngine.MatchLineup(save, home, homeTactics, tie.Date),
+                ClubEngine.MatchLineup(save, away, awayTactics, tie.Date));
             tie.Played = true;
             tie.HomeGoals = result.HomeGoals;
             tie.AwayGoals = result.AwayGoals;

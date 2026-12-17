@@ -237,6 +237,11 @@ namespace FiveLeagues
 
         public void Navigate(string key)
         {
+            if (Save != null && Save.Sacked && key != "start" && key != "settings")
+            {
+                ShowFired();
+                return;
+            }
             if (!ConfirmLeaveLiveMatch(key)) return;
             switch (key)
             {
@@ -262,85 +267,136 @@ namespace FiveLeagues
             SetView(new StartView(this), "选择球队", "五大联赛 · 96 支球队 · 2026/27 赛季", "start");
         }
 
+        public void ShowFired()
+        {
+            if (Save == null) { ShowStart(); return; }
+            SetView(new FiredView(this), "教练席", "合同已终止", "start");
+        }
+
+        private bool RedirectIfSacked()
+        {
+            if (Save == null || !Save.Sacked) return false;
+            ShowFired();
+            return true;
+        }
+
+        /// <summary>下一场正式比赛：联赛、杯赛、欧冠按日期统一排序。</summary>
+        public UserMatchInfo NextMatch()
+        {
+            if (Save == null) return null;
+            return Career.NextUserMatch(World, Save);
+        }
+
         public void ShowHome()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new HomeView(this), "教练席", "", "home");
         }
 
         public void ShowSquad(string tab)
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new SquadView(this, tab), "球队", "", "squad");
         }
 
         public void ShowTransfer(string tab)
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new TransferView(this, tab), "转会与合同", "", "transfer");
         }
 
         public void ShowYouth()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new YouthView(this), "青训营", "", "youth");
         }
 
         public void ShowOffice(string tab)
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new OfficeView(this, tab), "办公室", "", "office");
         }
 
         public void ShowTable()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new TableView(this), "积分榜", "", "table");
         }
 
         public void ShowFixtures()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new FixturesView(this), "赛程", "", "fixtures");
         }
 
         public void ShowEurope()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new EuropeView(this), "欧冠", "", "europe");
         }
 
         public void ShowCup()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new CupView(this), "杯赛", "", "cup");
+        }
+
+        /// <summary>只有这一项赛事确实是全局下一场时才允许进入，防止跳过更早的比赛。</summary>
+        private bool RequireNextFixture(bool cup, bool europe, out Fixture fixture)
+        {
+            fixture = null;
+            UserMatchInfo next = NextMatch();
+            if (next == null)
+            {
+                ShowToast("本赛季比赛已全部结束");
+                return false;
+            }
+            if ((cup && next.IsCup) || (europe && next.IsEurope))
+            {
+                fixture = next.Fixture;
+                return true;
+            }
+            ShowToast("下一场是 " + next.Competition + " · " + next.Stage + "，请先完成更早的比赛");
+            return false;
         }
 
         public void ShowCupMatch()
         {
             if (Save == null || Save.Cup == null) return;
-            Fixture fixture = CupEngine.UserFixture(World, Save);
-            if (fixture == null) { ShowToast("没有待踢的杯赛"); return; }
+            if (RedirectIfSacked()) return;
+            Fixture fixture;
+            if (!RequireNextFixture(true, false, out fixture)) return;
             SetView(new MatchView(this, fixture, false, true), "杯赛比赛", "", "cup");
         }
 
         public void QuickCupMatch()
         {
             if (Save == null || Save.Cup == null) return;
-            Fixture fixture = CupEngine.UserFixture(World, Save);
-            if (fixture == null) { ShowToast("没有待踢的杯赛"); return; }
+            if (RedirectIfSacked()) return;
+            Fixture fixture;
+            if (!RequireNextFixture(true, false, out fixture)) return;
             Team home = World.Team(fixture.HomeId);
             Team away = World.Team(fixture.AwayId);
             int seed = Career.SeedFor(Save, 900 + fixture.Round, fixture.HomeId, fixture.AwayId);
             Tactics homeTactics = home.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(home, seed);
             Tactics awayTactics = away.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(away, seed + 17);
-            MatchResultData result = Career.PlayQuick(World, ClubEngine.PrepareTeam(Save, home), ClubEngine.PrepareTeam(Save, away),
+            MatchResultData result = Career.PlayQuick(World, ClubEngine.PrepareTeam(Save, home, fixture.Date),
+                ClubEngine.PrepareTeam(Save, away, fixture.Date),
                 homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(Save, home, homeTactics),
-                ClubEngine.MatchLineup(Save, away, awayTactics), Save.FanSupport, Save.Morale);
+                ClubEngine.MatchLineup(Save, home, homeTactics, fixture.Date),
+                ClubEngine.MatchLineup(Save, away, awayTactics, fixture.Date), Save.FanSupport, Save.Morale);
             ApplyCupResult(fixture, result);
             ShowCup();
-            ShowToast("杯赛已结束");
+            if (!Save.Sacked) ShowToast("杯赛已结束");
         }
 
         public void ApplyCupResult(Fixture fixture, MatchResultData result)
@@ -352,6 +408,7 @@ namespace FiveLeagues
         public void ShowNews()
         {
             if (Save == null) { ShowStart(); return; }
+            if (RedirectIfSacked()) return;
             SetView(new NewsView(this), "新闻", "", "news");
         }
 
@@ -363,51 +420,54 @@ namespace FiveLeagues
         public void ShowEuropeMatch()
         {
             if (Save == null || Save.Europe == null) return;
-            Fixture fixture = EuropeEngine.UserFixture(World, Save);
-            if (fixture == null) { ShowToast("没有待踢的欧冠比赛"); return; }
+            if (RedirectIfSacked()) return;
+            Fixture fixture;
+            if (!RequireNextFixture(false, true, out fixture)) return;
             SetView(new MatchView(this, fixture, true), "欧冠比赛", "", "europe");
         }
 
         public void QuickEuropeMatch()
         {
             if (Save == null || Save.Europe == null) return;
-            Fixture fixture = EuropeEngine.UserFixture(World, Save);
-            if (fixture == null) { ShowToast("没有待踢的欧冠比赛"); return; }
+            if (RedirectIfSacked()) return;
+            Fixture fixture;
+            if (!RequireNextFixture(false, true, out fixture)) return;
             Team home = World.Team(fixture.HomeId);
             Team away = World.Team(fixture.AwayId);
             int seed = Career.SeedFor(Save, 700 + fixture.Round, fixture.HomeId, fixture.AwayId);
             Tactics homeTactics = home.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(home, seed);
             Tactics awayTactics = away.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(away, seed + 17);
-            Team simHome = ClubEngine.PrepareTeam(Save, home);
-            Team simAway = ClubEngine.PrepareTeam(Save, away);
+            Team simHome = ClubEngine.PrepareTeam(Save, home, fixture.Date);
+            Team simAway = ClubEngine.PrepareTeam(Save, away, fixture.Date);
             MatchResultData result = Career.PlayQuick(World, simHome, simAway, homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(Save, home, homeTactics),
-                ClubEngine.MatchLineup(Save, away, awayTactics), Save.FanSupport, Save.Morale);
+                ClubEngine.MatchLineup(Save, home, homeTactics, fixture.Date),
+                ClubEngine.MatchLineup(Save, away, awayTactics, fixture.Date), Save.FanSupport, Save.Morale);
             ApplyEuropeResult(fixture, result);
             ShowEurope();
-            ShowToast("欧冠第 " + fixture.Round + " 轮已结束");
+            if (!Save.Sacked) ShowToast("欧冠第 " + fixture.Round + " 轮已结束");
         }
 
         public void ApplyEuropeResult(Fixture fixture, MatchResultData result)
         {
             EuropeEngine.ApplyUserResult(World, Save, fixture, result);
             ClubEngine.AfterRound(World, Save, result, fixture);
-            Save.ScoutMissionRound = -1;
-            Save.ScoutAdopted = false;
             Storage.Save(Save);
         }
 
         public void ShowMatch()
         {
             if (Save == null) { ShowStart(); return; }
-            Fixture fixture = Career.NextUserFixture(Save);
-            if (fixture == null)
+            if (RedirectIfSacked()) return;
+            UserMatchInfo next = NextMatch();
+            if (next == null)
             {
                 ShowToast("本赛季比赛已全部结束");
                 ShowHome();
                 return;
             }
-            SetView(new MatchView(this, fixture), "比赛中心", "", "match");
+            if (next.IsCup) { ShowCupMatch(); return; }
+            if (next.IsEurope) { ShowEuropeMatch(); return; }
+            SetView(new MatchView(this, next.Fixture), "比赛中心", "", "match");
         }
 
         private void SetView(AppView view, string title, string subtitle, string nav)
@@ -525,32 +585,57 @@ namespace FiveLeagues
         public void SendScout()
         {
             if (Save == null) return;
+            UserMatchInfo next = NextMatch();
+            if (next == null || !next.IsLeague)
+            {
+                ShowToast("分析组只针对下一场联赛");
+                return;
+            }
             string result = ClubEngine.SendScout(World, Save);
             Storage.Save(Save);
             ShowHome();
             ShowToast(result);
         }
 
-        public void QuickPlayCurrentRound()
+        /// <summary>按统一赛程顺序快速模拟下一场正式比赛（联赛、杯赛或欧冠）。</summary>
+        public void QuickPlayNextMatch()
         {
             if (Save == null) return;
-            Fixture fixture = Career.NextUserFixture(Save);
+            if (RedirectIfSacked()) return;
+            UserMatchInfo next = NextMatch();
+            if (next == null) { ShowToast("赛季已结束"); return; }
+            if (next.IsCup) { QuickCupMatch(); return; }
+            if (next.IsEurope) { QuickEuropeMatch(); return; }
+            QuickPlayLeagueFixture(next.Fixture);
+        }
+
+        private void QuickPlayLeagueFixture(Fixture fixture)
+        {
             if (fixture == null) { ShowToast("赛季已结束"); return; }
             Team home = World.Team(fixture.HomeId);
             Team away = World.Team(fixture.AwayId);
             int seed = Career.SeedFor(Save, fixture.Round, fixture.HomeId, fixture.AwayId);
             Tactics homeTactics = home.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(home, seed);
             Tactics awayTactics = away.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(away, seed + 17);
-            Team simHome = ClubEngine.PrepareTeam(Save, home);
-            Team simAway = ClubEngine.PrepareTeam(Save, away);
+            Team simHome = ClubEngine.PrepareTeam(Save, home, fixture.Date);
+            Team simAway = ClubEngine.PrepareTeam(Save, away, fixture.Date);
             MatchResultData result = Career.PlayQuick(World, simHome, simAway, homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(Save, home, homeTactics),
-                ClubEngine.MatchLineup(Save, away, awayTactics),
+                ClubEngine.MatchLineup(Save, home, homeTactics, fixture.Date),
+                ClubEngine.MatchLineup(Save, away, awayTactics, fixture.Date),
                 Save.FanSupport, Save.Morale);
             ApplyMatchResult(fixture, result);
             ShowHome();
-            ShowToast("第 " + fixture.Round + " 轮已结束" +
-                (Save.UnreadEvents > 0 ? " · 新动态 " + Save.UnreadEvents + " 条" : ""));
+            if (!Save.Sacked)
+                ShowToast("第 " + fixture.Round + " 轮已结束" +
+                    (Save.UnreadEvents > 0 ? " · 新动态 " + Save.UnreadEvents + " 条" : ""));
+        }
+
+        /// <summary>测试/快进用：只推进下一轮联赛，不自动补踢杯赛和欧冠。</summary>
+        public void QuickPlayCurrentRound()
+        {
+            if (Save == null) return;
+            if (RedirectIfSacked()) return;
+            QuickPlayLeagueFixture(Career.NextUserFixture(Save));
         }
 
         public void ApplyMatchResult(Fixture fixture, MatchResultData result)
@@ -559,34 +644,46 @@ namespace FiveLeagues
             Career.SimulateRound(World, Save, result, fixture);
             if (Career.SeasonComplete(Save))
             {
-                Save.Phase = "finished";
                 int position = Career.UserPosition(World, Save);
                 string grade = Career.SeasonGrade(World, Save);
-                Save.News.Insert(0, "赛季结束：第 " + position + " 名 · " + grade + "。");
-                if (grade == "达标" || grade == "超预期")
+                string label = Career.SeasonFullyComplete(Save) ? "赛季结束" : "联赛结束";
+                Save.News.Insert(0, label + "：第 " + position + " 名 · " + grade + "。");
+                if (!Save.Sacked)
                 {
-                    Save.Budget += 35;
-                    Save.Confidence = Math.Min(100, Save.Confidence + 6);
-                }
-                else if (grade == "未达标")
-                {
-                    Save.Confidence = Math.Max(0, Save.Confidence - 12);
+                    if (grade == "达标" || grade == "超预期")
+                    {
+                        Save.Budget += 35;
+                        Save.Confidence = Math.Min(100, Save.Confidence + 6);
+                    }
+                    else if (grade == "未达标")
+                    {
+                        Save.Confidence = Math.Max(0, Save.Confidence - 12);
+                    }
                 }
             }
+            if (!Save.Sacked)
+                ClubEngine.CheckBoardDismissal(World, Save, "赛季目标未达成导致董事会失去信任", Save.CurrentDate);
+            Career.RefreshPhase(Save);
             Storage.Save(Save);
         }
 
         public void StartNextSeason()
         {
             if (Save == null) return;
+            if (Save.Sacked) { ShowFired(); return; }
             if (!Career.SeasonFullyComplete(Save))
             {
                 ShowToast("杯赛或欧冠还没踢完，先继续或模拟剩余赛事");
                 ShowHome();
                 return;
             }
-            if (!Career.StartNextSeason(World, Save)) return;
+            if (!Career.StartNextSeason(World, Save))
+            {
+                if (Save.Sacked) ShowFired();
+                return;
+            }
             Storage.Save(Save);
+            if (Save.Sacked) { ShowFired(); return; }
             ShowHome();
             ShowToast("新赛季开始");
         }
@@ -595,8 +692,9 @@ namespace FiveLeagues
         public void SimulateRemainingCompetitions()
         {
             if (Save == null) return;
+            if (RedirectIfSacked()) return;
             int guard = 0;
-            while (guard++ < 30 && Save.Cup != null && Save.Cup.Active && !Save.Cup.Finished)
+            while (guard++ < 30 && !Save.Sacked && Save.Cup != null && Save.Cup.Active && !Save.Cup.Finished)
             {
                 Fixture fixture = CupEngine.UserFixture(World, Save);
                 if (fixture == null) break;
@@ -605,14 +703,16 @@ namespace FiveLeagues
                 int seed = Career.SeedFor(Save, 900 + fixture.Round, fixture.HomeId, fixture.AwayId);
                 Tactics homeTactics = home.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(home, seed);
                 Tactics awayTactics = away.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(away, seed + 17);
-                MatchResultData result = Career.PlayQuick(World, ClubEngine.PrepareTeam(Save, home), ClubEngine.PrepareTeam(Save, away),
+                MatchResultData result = Career.PlayQuick(World, ClubEngine.PrepareTeam(Save, home, fixture.Date),
+                    ClubEngine.PrepareTeam(Save, away, fixture.Date),
                     homeTactics, awayTactics, seed,
-                    ClubEngine.MatchLineup(Save, home, homeTactics),
-                    ClubEngine.MatchLineup(Save, away, awayTactics), Save.FanSupport, Save.Morale);
+                    ClubEngine.MatchLineup(Save, home, homeTactics, fixture.Date),
+                    ClubEngine.MatchLineup(Save, away, awayTactics, fixture.Date), Save.FanSupport, Save.Morale);
                 CupEngine.ApplyUserResult(World, Save, fixture, result);
+                if (Save.Sacked) break;
             }
             guard = 0;
-            while (guard++ < 50 && Save.Europe != null && Save.Europe.Active && !Save.Europe.Finished)
+            while (guard++ < 50 && !Save.Sacked && Save.Europe != null && Save.Europe.Active && !Save.Europe.Finished)
             {
                 Fixture fixture = EuropeEngine.UserFixture(World, Save);
                 if (fixture == null) break;
@@ -621,19 +721,20 @@ namespace FiveLeagues
                 int seed = Career.SeedFor(Save, 700 + fixture.Round, fixture.HomeId, fixture.AwayId);
                 Tactics homeTactics = home.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(home, seed);
                 Tactics awayTactics = away.Id == Save.TeamId ? Save.Tactics : Career.AiTactics(away, seed + 17);
-                MatchResultData result = Career.PlayQuick(World, ClubEngine.PrepareTeam(Save, home), ClubEngine.PrepareTeam(Save, away),
+                MatchResultData result = Career.PlayQuick(World, ClubEngine.PrepareTeam(Save, home, fixture.Date),
+                    ClubEngine.PrepareTeam(Save, away, fixture.Date),
                     homeTactics, awayTactics, seed,
-                    ClubEngine.MatchLineup(Save, home, homeTactics),
-                    ClubEngine.MatchLineup(Save, away, awayTactics), Save.FanSupport, Save.Morale);
+                    ClubEngine.MatchLineup(Save, home, homeTactics, fixture.Date),
+                    ClubEngine.MatchLineup(Save, away, awayTactics, fixture.Date), Save.FanSupport, Save.Morale);
                 EuropeEngine.ApplyUserResult(World, Save, fixture, result);
                 ClubEngine.AfterRound(World, Save, result, fixture);
-                Save.ScoutMissionRound = -1;
-                Save.ScoutAdopted = false;
+                if (Save.Sacked) break;
             }
-            if (Career.SeasonFullyComplete(Save)) Save.Phase = "finished";
+            if (!Save.Sacked && Career.SeasonFullyComplete(Save)) Save.Phase = "finished";
             Storage.Save(Save);
             ShowHome();
-            ShowToast(Career.SeasonFullyComplete(Save) ? "赛季全部结束，可以开启新赛季" : "仍有赛事未完成");
+            if (!Save.Sacked)
+                ShowToast(Career.SeasonFullyComplete(Save) ? "赛季全部结束，可以开启新赛季" : "仍有赛事未完成");
         }
 
         public void ShowToast(string message)

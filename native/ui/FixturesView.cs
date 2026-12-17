@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -119,7 +119,9 @@ namespace FiveLeagues
                 Theme.Text(g, "本轮暂无比赛", Theme.F(9.0f), Theme.Dim, x + 22, y + 100);
 
             Fixture userFixture = fixtures.FirstOrDefault(f => f.Involves(App.Save.TeamId));
-            if (userFixture != null && !userFixture.Played && userFixture.Round == App.Save.CurrentRound + 1)
+            UserMatchInfo nextMatch = App.NextMatch();
+            if (userFixture != null && !userFixture.Played && nextMatch != null && nextMatch.IsLeague &&
+                nextMatch.Fixture == userFixture)
             {
                 Rectangle button = new Rectangle(x + width - 180, y + height - 58, 158, 40);
                 Theme.Button(g, button, "进入比赛", true, Hover("play-round"), true);
@@ -129,18 +131,19 @@ namespace FiveLeagues
 
         private void RenderNext(Graphics g, int x, int y, int width, int height)
         {
-            Fixture next = Career.NextUserFixture(App.Save);
-            if (next == null) return;
+            UserMatchInfo info = App.NextMatch();
+            if (info == null) return;
+            Fixture next = info.Fixture;
             Team opponent = World.Team(next.HomeId == App.Save.TeamId ? next.AwayId : next.HomeId);
             bool home = next.HomeId == App.Save.TeamId;
-            Theme.Text(g, "下一场：" + (home ? "主场 vs " : "客场 @ ") + opponent.Name + " · " +
-                TextUtil.DateLong(Career.FixtureDate(App.Save, next)) + " · 第 " + next.Round + " 轮" +
-                (Career.RoundNote(App.Save, next.Round).Length > 0 ? " · " + Career.RoundNote(App.Save, next.Round) : "") +
+            Theme.Text(g, "下一场正式比赛：" + info.Competition + " · " + info.Stage + " · " +
+                (home ? "主场 vs " : "客场 @ ") + opponent.Name + " · " +
+                TextUtil.DateLong(Career.FixtureDate(App.Save, next)) +
                 (string.IsNullOrEmpty(next.Note) ? "" : " · " + next.Note),
-                Theme.F(8.8f), Theme.Muted, x, y);
+                Theme.F(8.6f), Theme.Muted, x, y);
             Rectangle button = new Rectangle(x + width - 150, y - 8, 150, 38);
             Theme.Button(g, button, "快速模拟", false, Hover("quick-next"), true);
-            AddHit("quick-next", button, delegate { App.QuickPlayCurrentRound(); });
+            AddHit("quick-next", button, delegate { App.QuickPlayNextMatch(); });
         }
     }
 }

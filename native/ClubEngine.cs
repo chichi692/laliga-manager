@@ -12,6 +12,153 @@ namespace FiveLeagues
     {
         public const int MaxSquad = 26;
         public const int MinSquad = 16;
+        public const int DismissConfidence = 20;
+
+        /* ------------------------------------------------------------------ */
+        /* 日期、伤病与战绩基础                                                */
+        /* ------------------------------------------------------------------ */
+
+        public static DateTime Today(SaveGame save)
+        {
+            DateTime parsed;
+            if (save != null)
+            {
+                if (!string.IsNullOrEmpty(save.CurrentDate) && DateTime.TryParse(save.CurrentDate, out parsed))
+                    return parsed.Date;
+                if (save.RoundDates != null && save.RoundDates.Count > 0 && save.CurrentRound > 0)
+                {
+                    int index = Math.Min(save.RoundDates.Count, save.CurrentRound);
+                    if (DateTime.TryParse(save.RoundDates[index - 1], out parsed)) return parsed.Date;
+                }
+                if (!string.IsNullOrEmpty(save.StartDate) && DateTime.TryParse(save.StartDate, out parsed))
+                    return parsed.Date;
+            }
+            return new DateTime(2026, 8, 15);
+        }
+
+        public static string DateText(DateTime date)
+        {
+            return date.ToString("yyyy-MM-dd");
+        }
+
+        public static DateTime TargetDate(SaveGame save, string dateText)
+        {
+            DateTime parsed;
+            if (!string.IsNullOrEmpty(dateText) && DateTime.TryParse(dateText, out parsed)) return parsed.Date;
+            return Today(save);
+        }
+
+        public static void AdvanceDate(SaveGame save, string dateText)
+        {
+            if (save == null) return;
+            DateTime parsed;
+            if (!DateTime.TryParse(dateText, out parsed)) return;
+            DateTime current;
+            if (!DateTime.TryParse(save.CurrentDate, out current) || parsed.Date > current.Date)
+                save.CurrentDate = parsed.ToString("yyyy-MM-dd");
+        }
+
+        public static bool IsInjuredOn(SaveGame save, string playerId, string dateText)
+        {
+            if (save == null || string.IsNullOrEmpty(playerId)) return false;
+            if (save.InjuryUntil != null && save.InjuryUntil.ContainsKey(playerId))
+            {
+                string untilText;
+                DateTime until;
+                if (save.InjuryUntil.TryGetValue(playerId, out untilText) &&
+                    DateTime.TryParse(untilText, out until))
+                {
+                    DateTime target = TargetDate(save, dateText).Date;
+                    if (until.Date <= target) return false;
+                    string startText;
+                    DateTime start;
+                    if (save.InjuryStart != null && save.InjuryStart.TryGetValue(playerId, out startText) &&
+                        DateTime.TryParse(startText, out start) && start.Date > target)
+                        return false;
+                    return true;
+                }
+            }
+            // 兼容尚未迁移或正在读取的旧档。
+            int weeks;
+            if (save.Injuries != null && save.Injuries.TryGetValue(playerId, out weeks) && weeks > 0)
+                return true;
+            return false;
+        }
+
+        public static string InjuryUntilText(SaveGame save, string playerId)
+        {
+            if (save == null || save.InjuryUntil == null) return "";
+            string text;
+            return save.InjuryUntil.TryGetValue(playerId, out text) ? text : "";
+        }
+
+        public static int InjuryDaysLeft(SaveGame save, Player player, string dateText)
+        {
+            if (player == null || save == null || save.InjuryUntil == null) return 0;
+            string text;
+            DateTime until;
+            if (!save.InjuryUntil.TryGetValue(player.Id, out text) || !DateTime.TryParse(text, out until)) return 0;
+            int days = (int)Math.Ceiling((until.Date - TargetDate(save, dateText).Date).TotalDays);
+            return Math.Max(0, days);
+        }
+
+        /// <summary>伤愈后回到球场时的体能上限：休息越久，恢复期越短；但不会直接回到 100。</summary>
+        public static int ReturnFitnessCap(int days)
+        {
+            if (days <= 0) return 100;
+            return Math.Max(60, 94 - days * 4 / 7);
+        }
+
+        public static void ApplyInjury(SaveGame save, Player player, int days, string baseDate)
+        {
+            if (save == null || player == null || days <= 0) return;
+            if (save.InjuryStart == null) save.InjuryStart = new Dictionary<string, string>();
+            if (save.InjuryUntil == null) save.InjuryUntil = new Dictionary<string, string>();
+            DateTime from = TargetDate(save, baseDate);
+            DateTime until = from.AddDays(days);
+            DateTime start = from;
+            string oldStart, oldUntil;
+            DateTime parsed;
+            bool wasInjured = false;
+            if (save.InjuryUntil.TryGetValue(player.Id, out oldUntil) &&
+                DateTime.TryParse(oldUntil, out parsed) && parsed.Date > from.Date)
+            {
+                wasInjured = true;
+                if (parsed.Date > until.Date) until = parsed.Date;
+            }
+            if (wasInjured && save.InjuryStart.TryGetValue(player.Id, out oldStart) &&
+                DateTime.TryParse(oldStart, out parsed) && parsed.Date < start)
+                start = parsed.Date;
+            save.InjuryStart[player.Id] = DateText(start);
+            save.InjuryUntil[player.Id] = DateText(until);
+            int totalDays = Math.Max(1, (int)(until.Date - start.Date).TotalDays);
+            int cap = ReturnFitnessCap(totalDays);
+            int fitness = FitnessFor(save, player);
+            save.Fitness[player.Id] = Math.Min(fitness, cap);
+            if (save.Injuries != null) save.Injuries.Remove(player.Id);
+        }
+
+        public static string OutcomeOf(ResultRecord record)
+        {
+            if (record == null) return "";
+            if (!string.IsNullOrEmpty(record.Outcome)) return record.Outcome;
+            if (record.GoalsFor > record.GoalsAgainst) return "W";
+            if (record.GoalsFor == record.GoalsAgainst) return "D";
+            return "L";
+        }
+
+        public static int CurrentStreak(SaveGame save, string outcome)
+        {
+            if (save == null || save.FormResults == null) return 0;
+            int count = 0;
+            foreach (ResultRecord record in save.FormResults)
+            {
+                if (record == null) continue;
+                if (OutcomeOf(record) != outcome) break;
+                count++;
+            }
+            return count;
+        }
 
         /* ------------------------------------------------------------------ */
         /* 身价、工资、合同                                                    */
@@ -252,15 +399,16 @@ namespace FiveLeagues
                 {
                     SetSharpness(save, player, SharpnessFor(save, player) + sharpnessDelta);
                     if (injuryRisk <= 0) continue;
-                    if (!Available(save, player)) continue;
+                    if (!Available(save, player, save.CurrentDate)) continue;
                     int fitness = FitnessFor(save, player);
                     double risk = injuryRisk * (1 + Math.Max(0, 100 - fitness) / 70.0);
                     if (rng.NextDouble() >= risk) continue;
                     int weeks = 1 + rng.Next(3);
-                    save.Injuries[player.Id] = Math.Max(weeks, save.Injuries.ContainsKey(player.Id) ? save.Injuries[player.Id] : 0);
+                    ApplyInjury(save, player, weeks * 7, save.CurrentDate);
                     if (isUser)
                         AddMessage(save, "医疗室", "injury", player.Name + " 在训练中受伤",
-                            TrainingLabel(plan) + "的训练强度让" + player.Name + "拉伤，预计缺阵 " + weeks + " 轮。");
+                            TrainingLabel(plan) + "的训练强度让" + player.Name + "拉伤，预计缺阵约 " + weeks +
+                            " 周，复出日期 " + InjuryUntilText(save, player.Id) + "。");
                 }
             }
         }
@@ -303,13 +451,13 @@ namespace FiveLeagues
         }
 
         /// <summary>AI 和玩家共用的比赛阵容：剔除伤停、低体能球员，按体能+状态的自然轮换。</summary>
-        public static List<string> MatchLineup(SaveGame save, Team team, Tactics tactics)
+        public static List<string> MatchLineup(SaveGame save, Team team, Tactics tactics, string dateText = null)
         {
             List<Player> available = team.Players
-                .Where(p => Available(save, p) && FitnessFor(save, p) >= 45)
+                .Where(p => Available(save, p, dateText) && FitnessFor(save, p) >= 45)
                 .ToList();
             if (available.Count < 11)
-                available = team.Players.Where(p => Available(save, p))
+                available = team.Players.Where(p => Available(save, p, dateText))
                     .OrderByDescending(p => Readiness(save, p)).ThenByDescending(p => p.Overall).ToList();
             if (team.Id == save.TeamId && save.Lineup != null && save.Lineup.Count > 0)
             {
@@ -357,16 +505,6 @@ namespace FiveLeagues
             WeeklyTraining(world, save);
         }
 
-        /// <summary>本轮开始前已经处于伤停状态的球员；比赛中新增的伤停不会进入这里。</summary>
-        public static HashSet<string> InjurySnapshot(SaveGame save)
-        {
-            HashSet<string> ids = new HashSet<string>();
-            if (save == null || save.Injuries == null) return ids;
-            foreach (KeyValuePair<string, int> pair in save.Injuries)
-                if (pair.Value > 0) ids.Add(pair.Key);
-            return ids;
-        }
-
         public static HashSet<string> SuspensionSnapshot(SaveGame save)
         {
             HashSet<string> ids = new HashSet<string>();
@@ -377,22 +515,12 @@ namespace FiveLeagues
         }
 
         /// <summary>
-        /// 本轮所有联赛比赛结算后，对赛前就在伤停名单里的球员扣 1；
-        /// 本轮中新产生的伤停不扣，保证红牌/伤病至少缺席下一场。
+        /// 本轮所有联赛比赛结算后，对赛前就在停赛名单里的球员扣 1 场；
+        /// 本轮中新产生的红牌停赛不扣，保证至少缺席下一场。伤病改为按真实日期恢复，不再在这里扣减。
         /// </summary>
-        public static void AgeRoundAbsences(SaveGame save, HashSet<string> injuredBefore, HashSet<string> suspendedBefore)
+        public static void AgeRoundSuspensions(SaveGame save, HashSet<string> suspendedBefore)
         {
             if (save == null) return;
-            if (injuredBefore != null)
-            {
-                foreach (string id in injuredBefore)
-                {
-                    int weeks;
-                    if (!save.Injuries.TryGetValue(id, out weeks) || weeks <= 0) continue;
-                    weeks--;
-                    if (weeks <= 0) save.Injuries.Remove(id); else save.Injuries[id] = weeks;
-                }
-            }
             if (suspendedBefore != null)
             {
                 foreach (string id in suspendedBefore)
@@ -419,8 +547,14 @@ namespace FiveLeagues
             foreach (Player player in team.Players)
             {
                 bool starter = lineup.Contains(player.Id);
+                bool alreadyInjured = IsInjuredOn(save, player.Id, matchDate);
                 int before = FitnessFor(save, player);
                 int fitness = before;
+                if (alreadyInjured)
+                {
+                    // 伤员不随比赛/替补席恢复体能；复出时从伤愈上限开始逐步恢复。
+                    continue;
+                }
                 if (starter)
                 {
                     int cost = 8 + Math.Max(0, 100 - player.Attributes.Stamina) / 9 + Math.Max(0, 100 - fitness) / 35;
@@ -447,10 +581,11 @@ namespace FiveLeagues
                 int risk = before < 30 ? 8 : 3;
                 if (Hash("exhaust:" + save.Season + ":" + save.CurrentRound + ":" + player.Id) % 100 >= risk) continue;
                 int weeks = 1 + Hash("exhaust-weeks:" + player.Id + ":" + save.Season) % 3;
-                save.Injuries[player.Id] = Math.Max(weeks, save.Injuries.ContainsKey(player.Id) ? save.Injuries[player.Id] : 0);
+                ApplyInjury(save, player, weeks * 7, matchDate);
                 if (isUser)
                     AddMessage(save, "医疗室", "injury", player.Name + " 因疲劳受伤",
-                        player.Name + " 带着 " + before + " 的体能耗完整场，赛后检查需要休战 " + weeks + " 轮。轮换不是可选项。");
+                        player.Name + " 带着 " + before + " 的体能耗完整场，赛后检查需要休战约 " + weeks +
+                        " 周，复出日期 " + InjuryUntilText(save, player.Id) + "。轮换不是可选项。");
             }
 
             foreach (MatchEvent ev in result.Events)
@@ -459,12 +594,13 @@ namespace FiveLeagues
                 if (ev.Type == "injury")
                 {
                     int weeks = 1 + Hash("injury:" + save.Season + ":" + save.CurrentRound + ":" + ev.PlayerId) % 3;
-                    save.Injuries[ev.PlayerId] = Math.Max(weeks, save.Injuries.ContainsKey(ev.PlayerId) ? save.Injuries[ev.PlayerId] : 0);
+                    Player injured = team.Players.FirstOrDefault(p => p.Id == ev.PlayerId);
+                    if (injured != null) ApplyInjury(save, injured, weeks * 7, matchDate);
                     if (isUser)
                     {
-                        Player injured = team.Players.FirstOrDefault(p => p.Id == ev.PlayerId);
                         AddMessage(save, "医疗室", "injury", (injured != null ? injured.Name : "球员") + " 受伤",
-                            "赛后检查确认需要休战 " + weeks + " 周。");
+                            "赛后检查确认需要休战约 " + weeks + " 周，复出日期 " +
+                            (injured != null ? InjuryUntilText(save, injured.Id) : "") + "。");
                     }
                 }
                 else if (ev.Type == "red")
@@ -483,17 +619,34 @@ namespace FiveLeagues
 
         public static bool Available(SaveGame save, Player player)
         {
+            return Available(save, player, null);
+        }
+
+        public static bool Available(SaveGame save, Player player, string dateText)
+        {
+            if (save == null || player == null) return false;
+            if (IsInjuredOn(save, player.Id, dateText)) return false;
             int weeks;
-            if (save.Injuries.TryGetValue(player.Id, out weeks) && weeks > 0) return false;
-            if (save.Suspensions.TryGetValue(player.Id, out weeks) && weeks > 0) return false;
+            if (save.Suspensions != null && save.Suspensions.TryGetValue(player.Id, out weeks) && weeks > 0) return false;
             return true;
         }
 
         public static string StatusLabel(SaveGame save, Player player)
         {
+            return StatusLabel(save, player, null);
+        }
+
+        public static string StatusLabel(SaveGame save, Player player, string dateText)
+        {
+            if (player == null) return "可用";
+            if (IsInjuredOn(save, player.Id, dateText))
+            {
+                int days = InjuryDaysLeft(save, player, dateText);
+                return days > 0 ? "伤停 " + days + " 天" : "伤停中";
+            }
             int weeks;
-            if (save.Injuries.TryGetValue(player.Id, out weeks) && weeks > 0) return "伤停 " + weeks + " 周";
-            if (save.Suspensions.TryGetValue(player.Id, out weeks) && weeks > 0) return "停赛 " + weeks + " 场";
+            if (save.Suspensions != null && save.Suspensions.TryGetValue(player.Id, out weeks) && weeks > 0)
+                return "停赛 " + weeks + " 场";
             return "可用";
         }
 
@@ -526,7 +679,7 @@ namespace FiveLeagues
         /// 给比赛用的球队副本：伤停排除，体能和比赛状态折算成属性，不修改世界数据。
         /// 体能是硬指标（掉到 50 以下明显跑不动），状态是软指标（长期只休息会生锈）。
         /// </summary>
-        public static Team PrepareTeam(SaveGame save, Team team)
+        public static Team PrepareTeam(SaveGame save, Team team, string dateText = null)
         {
             if (team == null) return null;
             Team copy = new Team();
@@ -541,7 +694,7 @@ namespace FiveLeagues
             copy.Color2 = team.Color2;
             copy.Players = new List<Player>();
             foreach (Player player in team.Players)
-                if (Available(save, player)) copy.Players.Add(player);
+                if (Available(save, player, dateText)) copy.Players.Add(player);
 
             if (copy.Players.Count < 11)
             {
@@ -675,6 +828,10 @@ namespace FiveLeagues
                     foreach (Player player in team.Players)
                         save.PlayerMorale[player.Id] = 60;
             }
+            if (save.FormResults == null) save.FormResults = new List<ResultRecord>();
+            if (save.InjuryStart == null) save.InjuryStart = new Dictionary<string, string>();
+            if (save.InjuryUntil == null) save.InjuryUntil = new Dictionary<string, string>();
+            if (string.IsNullOrEmpty(save.CurrentDate)) save.CurrentDate = save.StartDate;
             foreach (Team team in world.Teams)
                 foreach (Player player in team.Players)
                     if (!save.Fitness.ContainsKey(player.Id)) save.Fitness[player.Id] = 100;
@@ -1030,6 +1187,8 @@ namespace FiveLeagues
             save.PromiseRound = -1;
             save.Negotiations.Clear();
             save.Injuries.Clear();
+            save.InjuryStart.Clear();
+            save.InjuryUntil.Clear();
             save.Suspensions.Clear();
             foreach (Player player in team.Players) save.Fitness[player.Id] = 100;
             save.Youth.AddRange(GenerateYouth(save, team, 3));
@@ -2067,17 +2226,17 @@ namespace FiveLeagues
             string outlet = MediaOutlet(save);
             string rivalry = Rivalry(user.Id, opponent.Id);
             int position = Career.UserPosition(world, save);
-            string form = save.Results.Count == 0 ? "赛季刚刚开始" :
-                save.Results.Take(3).Count(r => r.GoalsFor > r.GoalsAgainst) + " 胜 / " +
-                save.Results.Take(3).Count(r => r.GoalsFor == r.GoalsAgainst) + " 平 / " +
-                save.Results.Take(3).Count(r => r.GoalsFor < r.GoalsAgainst) + " 负";
+            string form = save.FormResults == null || save.FormResults.Count == 0 ? "赛季刚刚开始" :
+                save.FormResults.Take(3).Count(r => OutcomeOf(r) == "W") + " 胜 / " +
+                save.FormResults.Take(3).Count(r => OutcomeOf(r) == "D") + " 平 / " +
+                save.FormResults.Take(3).Count(r => OutcomeOf(r) == "L") + " 负";
             if (rivalry.Length > 0)
                 return outlet + "：" + rivalry + "前夜，" + (home ? "主场" : "客场") +
-                    "气氛已经被点燃。球队近 3 场 " + form + "，这场比赛的结果会被放大解读。";
+                    "气氛已经被点燃。球队各赛事近 3 场 " + form + "，这场比赛的结果会被放大解读。";
             if (position <= 4)
-                return outlet + "：球队目前排名第 " + position + "，近 3 场 " + form + "。更衣室相信他们正在进入争冠节奏，但主帅拒绝提前谈论冠军。";
+                return outlet + "：球队目前排名第 " + position + "，各赛事近 3 场 " + form + "。更衣室相信他们正在进入争冠节奏，但主帅拒绝提前谈论冠军。";
             if (position >= 16)
-                return outlet + "：保级压力正在累积，球队近 3 场 " + form + "。今天的比赛被视为一场六分战，董事会也在关注看台情绪。";
+                return outlet + "：保级压力正在累积，球队各赛事近 3 场 " + form + "。今天的比赛被视为一场六分战，董事会也在关注看台情绪。";
             if (save.FanSupport < 40)
                 return outlet + "：看台上的耐心正在消耗。球迷组织要求球队在主场给出回应，而不是继续解释过程。";
             return outlet + "：赛前发布会上，主教练强调球队只专注于这 90 分钟。对手 " + opponent.Short +
@@ -2190,8 +2349,7 @@ namespace FiveLeagues
         public static void MaybeSponsorOffer(World world, SaveGame save)
         {
             if (save.Sponsor != null || save.SponsorOffers.Count > 0) return;
-            if (save.Results.Count < 3) return;
-            if (!save.Results.Take(3).All(r => r.GoalsFor > r.GoalsAgainst)) return;
+            if (CurrentStreak(save, "W") < 3) return;
             Rng rng = new Rng(Hash("sponsor:" + save.Season + ":" + save.CurrentRound + ":" + save.TeamId));
             string[] names = { "城市银行", "远航航空", "疾风运动", "北辰能源", "海港集团" };
             int baseFixed = 8 + rng.Next(8);
@@ -2298,19 +2456,71 @@ namespace FiveLeagues
             return "球迷开放日：支持度 +5，士气 +3";
         }
 
-        public static void ApplyMatchAftermath(World world, SaveGame save, Fixture fixture, MatchResultData result)
+        /// <summary>
+        /// 一场玩家正式比赛结束后的统一入口：写入跨赛事战绩、球迷/士气/董事会结算、
+        /// 连胜连败触发事件，最后检查董事会是否解雇主帅。
+        /// </summary>
+        public static void ProcessUserMatch(World world, SaveGame save, Fixture fixture, MatchResultData result,
+            string competition, string stage, string outcome)
         {
+            if (save == null || fixture == null) return;
+            AdvanceDate(save, fixture.Date);
+            AddFormResult(save, fixture, competition, stage, outcome);
+            bool league = competition == "联赛";
+            ApplyMatchAftermath(world, save, fixture, result, outcome, league);
+            ApplyStreakEvents(world, save, fixture, competition, stage, outcome);
+            CheckBoardDismissal(world, save, outcome == "W" ? "战绩未达预期" : "连续失利导致董事会失去信任",
+                fixture.Date);
+            Career.RefreshPhase(save);
+        }
+
+        public static void AddFormResult(SaveGame save, Fixture fixture, string competition, string stage, string outcome)
+        {
+            if (save == null || fixture == null) return;
+            if (save.FormResults == null) save.FormResults = new List<ResultRecord>();
+            bool home = fixture.HomeId == save.TeamId;
+            ResultRecord record = new ResultRecord();
+            record.Round = fixture.Round;
+            record.OpponentId = home ? fixture.AwayId : fixture.HomeId;
+            record.Home = home;
+            record.GoalsFor = home ? fixture.HomeGoals : fixture.AwayGoals;
+            record.GoalsAgainst = home ? fixture.AwayGoals : fixture.HomeGoals;
+            record.Date = fixture.Date;
+            record.Competition = competition;
+            record.Stage = stage;
+            record.Outcome = outcome;
+            save.FormResults.Insert(0, record);
+            while (save.FormResults.Count > 20) save.FormResults.RemoveAt(save.FormResults.Count - 1);
+        }
+
+        /// <summary>所有正式比赛共用：杯赛/欧冠也影响球迷、团队士气、董事会信心和声望；门票只算联赛主场。</summary>
+        public static void ApplyMatchAftermath(World world, SaveGame save, Fixture fixture, MatchResultData result,
+            string outcome, bool league)
+        {
+            if (save == null || fixture == null) return;
             bool home = fixture.HomeId == save.TeamId;
             int gf = home ? result.HomeGoals : result.AwayGoals;
             int ga = home ? result.AwayGoals : result.HomeGoals;
-            int fanDelta = gf > ga ? 2 : gf == ga ? 0 : -2;
-            if (gf >= 3) fanDelta += 1;
-            if (ga >= 3) fanDelta -= 1;
+            if (string.IsNullOrEmpty(outcome)) outcome = gf > ga ? "W" : gf == ga ? "D" : "L";
+            bool win = outcome == "W";
+            bool draw = outcome == "D";
+            int fanDelta = win ? 2 : draw ? 0 : -2;
+            if (win && gf >= 3) fanDelta += 1;
+            if (!win && !draw && ga >= 3) fanDelta -= 1;
             save.FanSupport = Math.Max(0, Math.Min(100, save.FanSupport + fanDelta));
-            int moraleDelta = gf > ga ? 5 : gf == ga ? 1 : -5;
+            int moraleDelta = win ? 5 : draw ? 1 : -5;
             save.Morale = Math.Max(0, Math.Min(100, save.Morale + moraleDelta));
+            if (win)
+            {
+                save.Confidence = Math.Min(100, save.Confidence + 2);
+                save.Reputation = Math.Min(100, save.Reputation + 1);
+            }
+            else if (!draw)
+            {
+                save.Confidence = Math.Max(0, save.Confidence - 3);
+            }
 
-            if (home)
+            if (league && home)
             {
                 Team team = world.Team(save.TeamId);
                 Team opponent = world.Team(fixture.AwayId);
@@ -2322,7 +2532,7 @@ namespace FiveLeagues
                 }
             }
 
-            if (!string.IsNullOrEmpty(save.PromisedPlayerId) && save.PromiseRound == fixture.Round)
+            if (league && !string.IsNullOrEmpty(save.PromisedPlayerId) && save.PromiseRound == fixture.Round)
             {
                 List<string> lineup = home ? result.HomeStarted : result.AwayStarted;
                 Player promised = world.Player(save.PromisedPlayerId);
@@ -2356,31 +2566,164 @@ namespace FiveLeagues
                 save.PromiseRound = -1;
             }
 
-            if (save.Results.Count >= 3 && save.Results.Take(3).All(r => r.GoalsFor < r.GoalsAgainst)
-                && save.FanBlockSeason != save.Season)
+            if (league && save.FanSupport <= 25)
+                AddMessage(save, "球迷会", "fan", "看台的声音越来越难听",
+                    "球迷支持度已经跌到 " + save.FanSupport + "。如果成绩没有起色，主场氛围会继续恶化。");
+            else if (league && save.FanSupport >= 85 && hash1(save.FanSupport, fixture.Round))
+                AddMessage(save, "球迷会", "fan", "看台正在为你们歌唱",
+                    "球迷支持度达到 " + save.FanSupport + "，主场氛围火热，球员也更有动力。");
+        }
+
+        /// <summary>连胜/连败事件。以最近 3 场跨赛事战绩为触发条件，里程碑记录避免同一波连胜/连败重复触发。</summary>
+        public static void ApplyStreakEvents(World world, SaveGame save, Fixture fixture, string competition,
+            string stage, string outcome)
+        {
+            if (save == null) return;
+            int winStreak = CurrentStreak(save, "W");
+            int lossStreak = CurrentStreak(save, "L");
+            if (winStreak == 0) save.WinStreakMilestone = 0;
+            if (lossStreak == 0) save.LossStreakMilestone = 0;
+
+            if (winStreak >= 3)
             {
-                Fixture next = Career.NextUserFixture(save);
-                if (next != null)
+                MaybeSponsorOffer(world, save);
+                if (winStreak >= 4 && save.WinStreakMilestone < 4)
                 {
-                    int newRound = Career.TotalRounds(save) + 1;
-                    next.Round = newRound;
-                    next.Postponed = true;
-                    DateTime date = Career.RoundDate(save, Math.Max(1, Career.TotalRounds(save) - 1)).AddDays(7);
-                    next.Date = date.ToString("yyyy-MM-dd");
-                    while (save.RoundDates.Count < newRound) save.RoundDates.Add(next.Date);
-                    save.FanBlockSeason = save.Season;
-                    save.FanSupport = Math.Max(0, save.FanSupport - 5);
-                    AddMessage(save, "球迷会", "fan", "球迷围堵球队大巴，比赛延期",
-                        "三连败后，球迷在出发前围住球队大巴，安全部门决定将下一场比赛延期到赛季末补赛。球迷支持度下降，球队需要尽快回应。");
+                    save.Confidence = Math.Min(100, save.Confidence + 2);
+                    save.Morale = Math.Min(100, save.Morale + 2);
+                    AddMessage(save, "董事会", "board", "四连胜：董事会公开表扬",
+                        "球队在联赛、杯赛和欧冠近 4 场正式比赛全部取胜。董事会公开肯定教练组的工作，更衣室士气得到提升。");
+                    save.WinStreakMilestone = 4;
+                }
+                if (winStreak >= 5 && save.WinStreakMilestone < 5)
+                {
+                    save.FanSupport = Math.Min(100, save.FanSupport + 3);
+                    save.Morale = Math.Min(100, save.Morale + 2);
+                    save.Reputation = Math.Min(100, save.Reputation + 2);
+                    AddMessage(save, "球迷会", "fan", "五连胜：看台气氛升温",
+                        "五连胜让主场重新热了起来，球迷组织决定在下一场比赛前做一次助威活动。");
+                    save.WinStreakMilestone = 5;
+                }
+                if (winStreak >= 6 && save.WinStreakMilestone < 6)
+                {
+                    save.Confidence = Math.Min(100, save.Confidence + 2);
+                    save.Reputation = Math.Min(100, save.Reputation + 2);
+                    AddMessage(save, "董事会", "board", "六连胜：董事会提高评价",
+                        "球队已经打出一波六连胜，董事会认为你正在把俱乐部带回正确的轨道。");
+                    save.WinStreakMilestone = 6;
                 }
             }
 
-            if (save.FanSupport <= 25)
-                AddMessage(save, "球迷会", "fan", "看台的声音越来越难听",
-                    "球迷支持度已经跌到 " + save.FanSupport + "。如果成绩没有起色，主场氛围会继续恶化。");
-            else if (save.FanSupport >= 85 && hash1(save.FanSupport, fixture.Round))
-                AddMessage(save, "球迷会", "fan", "看台正在为你们歌唱",
-                    "球迷支持度达到 " + save.FanSupport + "，主场氛围火热，球员也更有动力。");
+            if (lossStreak >= 3)
+            {
+                if (save.FanBlockSeason != save.Season)
+                {
+                    TriggerFanBlockade(save,
+                        "三连败后，球迷在出发前围住球队大巴，安全部门决定将下一场联赛延期到赛季末补赛。球迷支持度下降，球队需要尽快回应。");
+                }
+                if (save.LossStreakMilestone < 3)
+                {
+                    save.Confidence = Math.Max(0, save.Confidence - 1);
+                    AddMessage(save, "董事会", "board", "三连败：董事会发出警告",
+                        "最近三场正式比赛全部失利。董事会要求教练组立刻止住颓势，否则将重新评估你的帅位。");
+                    save.LossStreakMilestone = 3;
+                }
+                if (lossStreak >= 4 && save.LossStreakMilestone < 4)
+                {
+                    save.Confidence = Math.Max(0, save.Confidence - 2);
+                    save.FanSupport = Math.Max(0, save.FanSupport - 2);
+                    save.Morale = Math.Max(0, save.Morale - 3);
+                    AddMessage(save, "董事会", "board", "四连败：董事会召开紧急会议",
+                        "四连败之后，董事会要求你在下一场比赛前提交改进方案。更衣室和看台的耐心都在下降。");
+                    save.LossStreakMilestone = 4;
+                }
+                if (lossStreak >= 5 && save.LossStreakMilestone < 5)
+                {
+                    save.Confidence = Math.Max(0, save.Confidence - 3);
+                    save.FanSupport = Math.Max(0, save.FanSupport - 3);
+                    save.Morale = Math.Max(0, save.Morale - 2);
+                    AddMessage(save, "球迷会", "fan", "五连败：看台要求回应",
+                        "球迷组织公开要求俱乐部解释球队为何一胜难求。主场氛围正在继续恶化。");
+                    save.LossStreakMilestone = 5;
+                }
+                if (lossStreak >= 6 && save.LossStreakMilestone < 6)
+                {
+                    save.Confidence = Math.Max(0, save.Confidence - 4);
+                    save.Morale = Math.Max(0, save.Morale - 3);
+                    AddMessage(save, "董事会", "board", "六连败：董事会最后通牒",
+                        "董事会已经无法继续等待。下一场如果仍然没有改善，他们将正式讨论你的去留。");
+                    save.LossStreakMilestone = 6;
+                }
+                if (lossStreak > 6 && save.LossStreakMilestone < lossStreak)
+                {
+                    save.Confidence = Math.Max(0, save.Confidence - 3);
+                    save.FanSupport = Math.Max(0, save.FanSupport - 1);
+                    AddMessage(save, "董事会", "board", "连败不止：" + lossStreak + " 连败",
+                        "连败已经持续到第 " + lossStreak + " 场，董事会认为球队的处境没有任何改善。");
+                    save.LossStreakMilestone = lossStreak;
+                }
+            }
+        }
+
+        /// <summary>球迷围堵大巴：把下一场联赛延期到赛季末。每季只发生一次。</summary>
+        private static bool TriggerFanBlockade(SaveGame save, string body)
+        {
+            if (save == null || save.FanBlockSeason == save.Season) return false;
+            Fixture next = Career.NextUserFixture(save);
+            if (next == null) return false;
+            int oldTotal = Career.TotalRounds(save);
+            int newRound = oldTotal + 1;
+            next.Round = newRound;
+            next.Postponed = true;
+            DateTime date = Career.RoundDate(save, Math.Max(1, oldTotal)).AddDays(7);
+            next.Date = date.ToString("yyyy-MM-dd");
+            while (save.RoundDates.Count < newRound) save.RoundDates.Add(next.Date);
+            save.FanBlockSeason = save.Season;
+            save.FanSupport = Math.Max(0, save.FanSupport - 5);
+            AddMessage(save, "球迷会", "fan", "球迷围堵球队大巴，比赛延期", body);
+            return true;
+        }
+
+        /// <summary>
+        /// 赛季进行到一定阶段后，如果球队深陷降级区且明显低于赛季目标，球迷会围堵大巴。
+        /// 和连败事件共用“每季一次”的球迷围堵额度。
+        /// </summary>
+        public static bool CheckFanCrisis(World world, SaveGame save)
+        {
+            if (world == null || save == null || save.Sacked) return false;
+            if (save.CurrentRound < 8) return false;
+            if (save.FanBlockSeason == save.Season) return false;
+            List<Team> leagueTeams = world.TeamsByLeague.ContainsKey(save.LeagueId)
+                ? world.TeamsByLeague[save.LeagueId] : null;
+            if (leagueTeams == null || leagueTeams.Count < 8) return false;
+            int teamCount = leagueTeams.Count;
+            int position = Career.UserPosition(world, save);
+            bool bottomThree = position >= teamCount - 2;
+            bool expectedBetter = save.ObjectiveRank <= teamCount - 6;
+            bool farBehind = position - save.ObjectiveRank >= 6;
+            if (!bottomThree || !expectedBetter || !farBehind) return false;
+            string body = "球队赛季目标是" + save.Objective + "，目前却排在联赛第 " + position +
+                " 位，深陷降级区。球迷在出发前围住球队大巴，安全部门决定将下一场联赛延期到赛季末补赛。";
+            return TriggerFanBlockade(save, body);
+        }
+
+        public static bool CheckBoardDismissal(World world, SaveGame save, string reason, string dateText)
+        {
+            if (save == null) return false;
+            if (save.Sacked) return true;
+            if (save.Confidence > DismissConfidence) return false;
+            save.Sacked = true;
+            save.Phase = "sacked";
+            save.SackedReason = string.IsNullOrEmpty(reason) ? "董事会信心跌破底线" : reason;
+            save.SackedSeason = save.Season;
+            save.SackedRound = save.CurrentRound;
+            save.SackedDate = TargetDate(save, dateText).ToString("yyyy-MM-dd");
+            Team team = world != null ? world.Team(save.TeamId) : null;
+            AddMessage(save, "董事会", "board", "董事会决定与你解约",
+                "董事会信心降至 " + save.Confidence + "%。" + (team != null ? team.Name + " " : "") +
+                "决定立即结束你的执教合同。");
+            save.News.Insert(0, "俱乐部宣布与主教练解除合同。");
+            return true;
         }
 
         /* ------------------------------------------------------------------ */

@@ -129,7 +129,8 @@ namespace FiveLeagues
             ClubEngine.ApplyMatchLoad(save, world.Team(fixture.HomeId), result.HomeAppeared, result, fixture.HomeId, fixture.HomeId == save.TeamId, fixture.Date);
             ClubEngine.ApplyMatchLoad(save, world.Team(fixture.AwayId), result.AwayAppeared, result, fixture.AwayId, fixture.AwayId == save.TeamId, fixture.Date);
             // 欧冠淘汰赛先结算加时/点球，再让新闻室按最终晋级者写稿。
-            if (!league) WinnerId(world, save, fixture);
+            string winner = null;
+            if (!league) winner = WinnerId(world, save, fixture);
             Newsroom.BuildMatchFeed(world, save, fixture, result, "欧冠");
 
             if (league)
@@ -145,7 +146,7 @@ namespace FiveLeagues
             }
             else
             {
-                string winner = WinnerId(world, save, fixture);
+                if (winner == null) winner = WinnerId(world, save, fixture);
                 if (winner != save.TeamId)
                 {
                     save.Europe.UserAlive = false;
@@ -160,6 +161,12 @@ namespace FiveLeagues
             string stageText = league ? "联赛阶段第 " + fixture.Round + " 轮" : StageLabel(fixture.Round);
             ClubEngine.AddMessage(save, "欧足联", "europe", "欧冠" + stageText + "战罢",
                 "你的球队结束了本场欧冠比赛。");
+            bool home = fixture.HomeId == save.TeamId;
+            int gf = home ? fixture.HomeGoals : fixture.AwayGoals;
+            int ga = home ? fixture.AwayGoals : fixture.HomeGoals;
+            string outcome = league ? (gf > ga ? "W" : gf == ga ? "D" : "L") :
+                (winner == save.TeamId ? "W" : "L");
+            ClubEngine.ProcessUserMatch(world, save, fixture, result, "欧冠", stageText, outcome);
         }
 
         private static bool TopTierTeam(World world, Team team)
@@ -176,10 +183,11 @@ namespace FiveLeagues
             int seed = Career.SeedFor(save, 700 + tie.Round, tie.HomeId, tie.AwayId);
             Tactics homeTactics = Career.AiTactics(home, seed);
             Tactics awayTactics = Career.AiTactics(away, seed + 17);
-            MatchResultData result = Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home), ClubEngine.PrepareTeam(save, away),
+            MatchResultData result = Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home, tie.Date),
+                ClubEngine.PrepareTeam(save, away, tie.Date),
                 homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(save, home, homeTactics),
-                ClubEngine.MatchLineup(save, away, awayTactics));
+                ClubEngine.MatchLineup(save, home, homeTactics, tie.Date),
+                ClubEngine.MatchLineup(save, away, awayTactics, tie.Date));
             tie.Played = true;
             tie.HomeGoals = result.HomeGoals;
             tie.AwayGoals = result.AwayGoals;
@@ -194,10 +202,11 @@ namespace FiveLeagues
             int seed = Career.SeedFor(save, 800 + tie.Round, tie.HomeId, tie.AwayId);
             Tactics homeTactics = Career.AiTactics(home, seed);
             Tactics awayTactics = Career.AiTactics(away, seed + 17);
-            MatchResultData result = Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home), ClubEngine.PrepareTeam(save, away),
+            MatchResultData result = Career.PlayQuick(world, ClubEngine.PrepareTeam(save, home, tie.Date),
+                ClubEngine.PrepareTeam(save, away, tie.Date),
                 homeTactics, awayTactics, seed,
-                ClubEngine.MatchLineup(save, home, homeTactics),
-                ClubEngine.MatchLineup(save, away, awayTactics));
+                ClubEngine.MatchLineup(save, home, homeTactics, tie.Date),
+                ClubEngine.MatchLineup(save, away, awayTactics, tie.Date));
             tie.Played = true;
             tie.HomeGoals = result.HomeGoals;
             tie.AwayGoals = result.AwayGoals;
